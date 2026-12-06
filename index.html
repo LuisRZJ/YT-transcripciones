@@ -7,6 +7,20 @@
     <meta name="description" content="Extrae, estructura y resume transcripciones de YouTube con soporte de historial local y sincronizacion en nube.">
     <link rel="icon" href="icons/icon-192.svg" type="image/svg+xml">
     <meta name="theme-color" content="#dc2626">
+    <script>
+        (() => {
+            // Aplicar la apariencia guardada antes de que se dibuje la página.
+            let mode = "system";
+            try {
+                const saved = JSON.parse(localStorage.getItem("yt_appearance"));
+                if (["light", "dark", "system"].includes(saved?.mode) &&
+                    Number.isSafeInteger(saved.updatedAt) && saved.updatedAt >= 0) mode = saved.mode;
+            } catch {}
+            const dark = mode === "dark" || (mode === "system" && window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
+            document.documentElement.dataset.theme = dark ? "dark" : "light";
+            if (dark) document.querySelector('meta[name="theme-color"]').content = "#0f172a";
+        })();
+    </script>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="YT Transcripciones">
@@ -346,6 +360,22 @@
         <!-- Contenido Central Scrollable -->
         <main class="flex-1 overflow-y-auto min-h-0 w-full">
             <div class="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+
+                <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-4" aria-labelledby="appearanceTitle">
+                    <h3 id="appearanceTitle" class="flex items-center gap-2 border-b border-slate-100 pb-3 text-base font-bold text-slate-900">
+                        <i data-lucide="sun-moon" class="w-5 h-5 text-blue-600" aria-hidden="true"></i>
+                        Apariencia
+                    </h3>
+                    <div>
+                        <label for="modalThemePreference" class="block text-sm font-semibold text-slate-800 mb-1">Tema</label>
+                        <select id="modalThemePreference" class="block w-full sm:max-w-xs px-3 py-2.5 border border-slate-300 rounded-lg bg-white text-slate-800 text-sm focus:ring-2 focus:ring-blue-600 outline-none">
+                            <option value="system">Según el dispositivo</option>
+                            <option value="light">Claro</option>
+                            <option value="dark">Oscuro</option>
+                        </select>
+                        <p class="text-xs text-slate-500 mt-1.5">El tema se guarda con tu respaldo y se aplica al restaurarlo.</p>
+                    </div>
+                </section>
 
                 <!-- Proveedores de IA -->
                 <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-5">

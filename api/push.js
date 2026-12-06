@@ -1,4 +1,4 @@
-import { githubBackupUrl, githubHeaders, isBackupId } from "../lib/backup.js";
+import { githubBackupUrl, githubHeaders, isBackupId, mergeBackupAppearance } from "../lib/backup.js";
 import { hasSession, isSameOriginPost, setPrivate } from "../lib/session.js";
 
 export default async function handler(req, res) {
@@ -18,21 +18,25 @@ export default async function handler(req, res) {
         if (!current.ok && current.status !== 404) {
             return res.status(502).json({ error: "No se pudo consultar el respaldo en GitHub." });
         }
-        const sha = current.ok ? (await current.json()).sha : undefined;
+        const currentFile = current.ok ? await current.json() : null;
+        const backup = videoId === "_taxonomy" ? await mergeBackupAppearance(data, currentFile, url) : data;
         const result = await fetch(url, {
             method: "PUT",
             headers: { ...githubHeaders(), "Content-Type": "application/json" },
             body: JSON.stringify({
                 message: "Sync Cloud: " + videoId,
-                content: Buffer.from(JSON.stringify(data, null, 2)).toString("base64"),
-                sha
+                content: Buffer.from(JSON.stringify(backup, null, 2)).toString("base64"),
+                sha: currentFile?.sha
             }),
             signal: AbortSignal.timeout(12000)
         });
         if (!result.ok) {
             return res.status(result.status === 409 ? 409 : 502).json({ error: "No se pudo guardar el respaldo en GitHub." });
         }
-        return res.status(200).json({ success: true });
+        return res.status(200).json({
+            success: true,
+            ...(videoId === "_taxonomy" && backup.appearance ? { appearance: backup.appearance } : {})
+        });
     } catch {
         return res.status(502).json({ error: "Error de conexión con GitHub." });
     }

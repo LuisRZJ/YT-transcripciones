@@ -1,6 +1,6 @@
 const NETWORK_TIMEOUT_MS = 5000;
-const PRECACHE_CACHE_NAME = "yt-transcripciones-precache-v8";
-const RUNTIME_CACHE_NAME = "yt-transcripciones-runtime-v8";
+const PRECACHE_CACHE_NAME = "yt-transcripciones-precache-v9";
+const RUNTIME_CACHE_NAME = "yt-transcripciones-runtime-v9";
 
 const PRECACHE_URLS = [
     "/",
@@ -14,6 +14,7 @@ const PRECACHE_URLS = [
     "/js/funciones/processing.js",
     "/js/funciones/ui-actions.js",
     "/js/funciones/feedback.js",
+    "/js/funciones/appearance.js",
     "/js/funciones/settings.js",
     "/js/funciones/history.js",
     "/js/funciones/cloud-sync.js",

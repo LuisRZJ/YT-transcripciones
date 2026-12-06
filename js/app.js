@@ -6,6 +6,7 @@ import { processAndRender } from "./funciones/processing.js";
 import { copyContent, downloadContent, executeForceFetch, showToast, switchTab } from "./funciones/ui-actions.js";
 import { closeSettingsModal, openSettingsModal, saveSettings } from "./funciones/settings.js";
 import { dismissConfirmation, initFieldFeedback } from "./funciones/feedback.js";
+import { initAppearance } from "./funciones/appearance.js";
 import {
 	closeHistoryModal,
 	deleteFromHistory,
@@ -641,6 +642,7 @@ function handleKeyDown(event) {
 }
 
 async function initApp() {
+	initAppearance();
 	clearLegacyCredentials();
 	initFieldFeedback();
 	rerenderIcons();

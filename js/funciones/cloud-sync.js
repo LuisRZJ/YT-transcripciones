@@ -5,6 +5,7 @@ import { showToast } from "./ui-actions.js";
 import { getHistory, openHistoryModal, renderHistoryList, saveHistory } from "./history.js";
 import { getFolders, saveFolders, getCategories, saveCategories } from "./taxonomy.js";
 import { renderDashboard } from "./dashboard.js";
+import { getAppearance, restoreAppearance } from "./appearance.js";
 
 let pendingCloudUpdates = [];
 
@@ -189,12 +190,14 @@ export async function importFromCloud() {
         const cloudIdsRaw = (listData.fileIds || []).filter((id) => id !== "_api_keys");
 
         let taxonomyImported = false;
+        let appearanceImported = false;
         if (cloudIdsRaw.includes("_taxonomy")) {
             try {
                 const taxRes = await appFetch("/api/pull?id=_taxonomy");
                 if (taxRes.ok) {
                     const taxJson = await taxRes.json();
                     const taxData = taxJson.data || {};
+                    appearanceImported = restoreAppearance(taxData.appearance);
 
                     if (Array.isArray(taxData.folders)) {
                         const localFolders = getFolders();
@@ -225,12 +228,13 @@ export async function importFromCloud() {
         }
 
         const cloudIds = cloudIdsRaw.filter((id) => id !== "_taxonomy");
+        const restoreMessage = appearanceImported ? "Organización y apariencia restauradas." : "Organización restaurada.";
 
         if (cloudIds.length === 0) {
-            setImportUiState("Sin datos", false);
+            setImportUiState(taxonomyImported ? "Listo" : "Sin datos", false);
             if (taxonomyImported) {
                 renderHistoryList();
-                showToast("✓ Organización (carpetas/categorías) restaurada desde la nube.");
+                showToast(restoreMessage);
             } else {
                 showToast("La nube está vacía. No hay datos que importar.");
             }
@@ -293,7 +297,7 @@ export async function importFromCloud() {
 
         if (importedCount === 0 && newerInCloud.length === 0) {
             if (taxonomyImported) {
-                showToast("✓ Organización (carpetas/categorías) restaurada desde la nube.");
+                showToast(restoreMessage);
             } else {
                 showToast("✓ Todo está al día. No hay datos nuevos en la nube.");
             }
@@ -303,7 +307,7 @@ export async function importFromCloud() {
                 message += `${importedCount} transcripción(es) nuevas importadas. `;
             }
             if (taxonomyImported) {
-                message += "Organización restaurada. ";
+                message += restoreMessage;
             }
             if (message) {
                 showToast(message.trim());
@@ -392,40 +396,43 @@ export function applyAllCloudUpdates() {
     showToast(`${updatedCount} transcripción(es) actualizadas desde la nube.`);
 }
 
-export async function backupToCloud() {
-    const localHistory = getHistory();
-    const pendingPush = localHistory.filter((item) => item.synced !== true && item.videoId !== "unknown");
-
-    let taxonomyBackedUp = false;
+async function backupOrganization() {
     try {
-        const localFolders = getFolders();
-        const localCategories = getCategories();
-        const taxRes = await appFetch("/api/push", {
+        const response = await appFetch("/api/push", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 videoId: "_taxonomy",
                 data: {
-                    folders: localFolders,
-                    categories: localCategories,
+                    folders: getFolders(),
+                    categories: getCategories(),
+                    appearance: getAppearance(),
                     updatedAt: Date.now()
                 }
             })
         });
-        if (taxRes.ok) {
-            taxonomyBackedUp = true;
-        }
-    } catch (e) {
-        console.error("Error subiendo taxonomía a la nube", e);
+        if (!response.ok) return false;
+
+        const data = await response.json().catch(() => ({}));
+        restoreAppearance(data.appearance, { onlyNewer: true });
+        return true;
+    } catch (error) {
+        console.error("Error respaldando la organización y apariencia", error);
+        return false;
     }
+}
+
+export async function backupToCloud() {
+    const localHistory = getHistory();
+    const pendingPush = localHistory.filter((item) => item.synced !== true && item.videoId !== "unknown");
+
+    const organizationBackedUp = await backupOrganization();
 
     if (pendingPush.length === 0) {
-        if (taxonomyBackedUp) {
-            showToast("✓ Organización respaldada. Las transcripciones ya están al día.");
+        if (organizationBackedUp) {
+            showToast("Organización y apariencia respaldadas. Las transcripciones ya están al día.");
         } else {
-            showToast("✓ Todo está respaldado. No hay nada nuevo que subir.");
+            showToast("No se pudieron respaldar la organización y la apariencia.");
         }
         setBackupUiState("Respaldar", false);
         return;
@@ -457,8 +464,11 @@ export async function backupToCloud() {
 
         saveHistory(localHistory);
         renderHistoryList();
-        setBackupUiState("¡Respaldado!", false);
-        showToast(`${pendingPush.length} transcripción(es) respaldadas en la nube.`);
+        setBackupUiState(organizationBackedUp ? "¡Respaldado!" : "Respaldo parcial", false);
+        const backedUp = pendingPush.filter((item) => item.synced).length;
+        const note = organizationBackedUp ? " Organización y apariencia guardadas." :
+            " La organización y la apariencia siguen pendientes.";
+        showToast(`${backedUp} de ${pendingPush.length} transcripciones respaldadas.${note}`);
         setTimeout(() => setBackupUiState("Respaldar", false), 3000);
     } catch (err) {
         console.error("Error en backup:", err);
@@ -501,6 +511,7 @@ export async function syncBidirectionalFromDashboard() {
                 if (taxRes.ok) {
                     const taxJson = await taxRes.json();
                     const taxData = taxJson.data || {};
+                    restoreAppearance(taxData.appearance, { onlyNewer: true });
                     if (Array.isArray(taxData.folders)) {
                         const localFolders = getFolders();
                         const mergedFolders = [...localFolders];
@@ -556,27 +567,9 @@ export async function syncBidirectionalFromDashboard() {
             }
         }
 
-        state.syncStatus.currentStep = "Respaldando organización...";
+        state.syncStatus.currentStep = "Respaldando organización y apariencia...";
         renderDashboard();
-        try {
-            const localFolders = getFolders();
-            const localCategories = getCategories();
-            await appFetch("/api/push", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    videoId: "_taxonomy",
-                    data: {
-                        folders: localFolders,
-                        categories: localCategories
-                    }
-                })
-            });
-        } catch (e) {
-            // Continuar
-        }
+        const organizationBackedUp = await backupOrganization();
 
         localHistory = getHistory();
         const pendingPush = localHistory.filter((item) => item.synced !== true && item.videoId !== "unknown");
@@ -608,7 +601,8 @@ export async function syncBidirectionalFromDashboard() {
         state.syncStatus.pendingPullCount = 0;
         state.syncStatus.currentStep = "";
         state.syncStatus.lastCheckedAt = Date.now();
-        showToast("¡Sincronización en la nube completada con éxito!");
+        showToast(organizationBackedUp ? "¡Sincronización en la nube completada!" :
+            "Sincronización parcial. La organización y la apariencia siguen pendientes.");
     } catch (err) {
         showToast(`Error al sincronizar: ${err.message || "Error de red"}`);
     } finally {

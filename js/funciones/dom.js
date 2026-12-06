@@ -61,6 +61,7 @@ export const refs = {
     contentJson: getById("content-json"),
 
     settingsModal: getById("settingsModal"),
+    modalThemePreference: getById("modalThemePreference"),
     modalModelId: getById("modalModelId"),
     modalAiProviderSelect: getById("modalAiProviderSelect"),
     modalGoogleAiModel: getById("modalGoogleAiModel"),
