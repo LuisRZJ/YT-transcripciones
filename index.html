@@ -370,13 +370,16 @@
                             <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                                 <i data-lucide="shuffle" class="text-slate-500 w-4 h-4"></i>
                             </div>
-                            <select id="modalAiProviderSelect"
+                            <select id="modalAiProviderSelect" aria-describedby="googleAiModelHint"
                                 class="block w-full pl-10 pr-3 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all text-sm bg-white">
                                 <option value="openrouter">OpenRouter (primario) → Google AI Studio (fallback)</option>
                                 <option value="google">Google AI Studio (primario) → OpenRouter (fallback)</option>
                             </select>
                         </div>
                         <p class="text-xs text-slate-500 mt-1.5">Si el proveedor primario falla por error de red o servidor, se usa el de respaldo automáticamente.</p>
+                        <p id="googleAiModelHint" class="text-xs text-slate-500 mt-1.5">
+                            Modelo fijo de Google AI Studio <code id="modalGoogleAiModel" class="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-700"></code>
+                        </p>
                     </div>
 
                     <p class="text-xs text-slate-500">Estas preferencias se guardan en este dispositivo. Las credenciales se configuran en Vercel.</p>

@@ -63,6 +63,7 @@ export const refs = {
     settingsModal: getById("settingsModal"),
     modalModelId: getById("modalModelId"),
     modalAiProviderSelect: getById("modalAiProviderSelect"),
+    modalGoogleAiModel: getById("modalGoogleAiModel"),
     btnCheckUpdates: getById("btnCheckUpdates"),
     iconCheckUpdates: getById("iconCheckUpdates"),
     txtCheckUpdates: getById("txtCheckUpdates"),

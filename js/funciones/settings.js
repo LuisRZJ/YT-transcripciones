@@ -1,5 +1,5 @@
 import { refs, rerenderIcons } from "./dom.js";
-import { STORAGE_KEYS } from "./state.js";
+import { GOOGLE_AI_STUDIO_MODEL, STORAGE_KEYS } from "./state.js";
 import { showToast } from "./ui-actions.js";
 
 export function openSettingsModal() {
@@ -13,6 +13,10 @@ export function openSettingsModal() {
 
     if (refs.modalAiProviderSelect) {
         refs.modalAiProviderSelect.value = localStorage.getItem(STORAGE_KEYS.aiProviderPreference) || "openrouter";
+    }
+
+    if (refs.modalGoogleAiModel) {
+        refs.modalGoogleAiModel.textContent = GOOGLE_AI_STUDIO_MODEL;
     }
 
     refs.settingsModal.classList.remove("hidden");
