@@ -189,7 +189,7 @@ export async function importFromCloud() {
         const cloudIdsRaw = (listData.fileIds || []).filter((id) => id !== "_api_keys");
 
         let taxonomyImported = false;
-        if (hasTaxonomyInCloud) {
+        if (cloudIdsRaw.includes("_taxonomy")) {
             try {
                 const taxRes = await appFetch("/api/pull?id=_taxonomy");
                 if (taxRes.ok) {
