@@ -110,7 +110,7 @@ export function executeForceFetch() {
 
 /**
  * Convierte un texto en Markdown a HTML seguro de forma bonita.
- * Utiliza marked.js si está cargado globalmente o un parser ligero de respaldo.
+ * Admite listas, párrafos, negritas y cursivas sin aceptar HTML de entrada.
  * @param {string} markdownText 
  * @returns {string} HTML renderizado
  */
@@ -120,14 +120,6 @@ export function renderMarkdown(markdownText) {
     }
 
     const raw = markdownText.trim();
-
-    if (window.marked && typeof window.marked.parse === "function") {
-        try {
-            return window.marked.parse(raw, { gfm: true, breaks: true });
-        } catch (err) {
-            console.warn("Error en marked.parse, usando parser fallback:", err);
-        }
-    }
 
     let html = raw
         .replace(/&/g, "&amp;")

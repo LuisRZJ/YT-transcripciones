@@ -1,70 +1,31 @@
+import { githubBackupUrl, githubHeaders, isBackupId } from "../lib/backup.js";
+import { hasSession, setPrivate } from "../lib/session.js";
+
 export default async function handler(req, res) {
-    if (req.method !== 'GET') {
-        return res.status(405).json({ error: 'Method Not Allowed' });
+    setPrivate(res);
+    if (req.method !== "GET") return res.status(405).json({ error: "Método no permitido." });
+    if (!hasSession(req)) return res.status(401).json({ error: "Inicia sesión para continuar." });
+
+    const id = req.query?.id;
+    if (id !== undefined && !isBackupId(id)) {
+        return res.status(400).json({ error: "Registro de respaldo inválido." });
     }
-    
-    // Autenticación Protegida (Capa 1: Vercel Security API Secret)
-    const secret = req.headers.authorization;
-    if (!secret || secret !== `Bearer ${process.env.API_SYNC_SECRET}`) {
-        return res.status(401).json({ error: 'No Autorizado: API Sync Secret inválido' });
-    }
-
-    const owner = process.env.GITHUB_OWNER;
-    const repo = process.env.GITHUB_REPO;
-    const token = process.env.GITHUB_TOKEN;
-    const { id } = req.query;
-
-    const baseHeaders = {
-        'Authorization': `token ${token}`,
-        'User-Agent': 'YT-Transcripts-Cloud-Sync'
-    };
-
     try {
-        // CASO A: Pedir un archivo específico para descargar
-        if (id) {
-            const path = `transcripts/${id}.json`;
-            const getRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}`, {
-                headers: {
-                    ...baseHeaders,
-                    'Accept': 'application/vnd.github.v3.raw' // Pedir el RAW directo, sin metadata extra
-                }
-            });
-            
-            if (!getRes.ok) {
-                return res.status(getRes.status).json({ error: 'Error al obtener el archivo desde GitHub' });
-            }
-            
-            const data = await getRes.json();
-            return res.status(200).json({ success: true, data });
-        }
-        
-        // CASO B: Listar el directorio virtual para saber qué archivos existen en la nube
-        const path = `transcripts`;
-        const listRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}`, {
-            headers: {
-                ...baseHeaders,
-                'Accept': 'application/vnd.github.v3+json'
-            }
+        const response = await fetch(githubBackupUrl(id), {
+            headers: githubHeaders(Boolean(id)),
+            signal: AbortSignal.timeout(10000)
         });
-
-        if (listRes.status === 404) {
-            // El directorio no existe aún en GitHub (Es un backup completamente vacío)
-            return res.status(200).json({ success: true, fileIds: [] });
+        if (response.status === 404 && !id) return res.status(200).json({ success: true, fileIds: [] });
+        if (!response.ok) {
+            return res.status(response.status === 404 ? 404 : 502).json({ error: "No se pudo leer el respaldo en GitHub." });
         }
-        if (!listRes.ok) {
-            const err = await listRes.json();
-            return res.status(500).json({ error: 'Error al listar el directorio remoto', details: err });
-        }
-
-        const json = await listRes.json();
-        // Filtrar elementos para asegurarse que sean archivos generados por nosotros y extraer el ID
-        const fileIds = json
-            .filter(node => node.type === 'file' && node.name.endsWith('.json'))
-            .map(node => node.name.replace('.json', ''));
-        
+        const data = await response.json();
+        if (id) return res.status(200).json({ success: true, data });
+        const fileIds = data.filter((entry) => entry.type === "file" && entry.name.endsWith(".json"))
+            .map((entry) => entry.name.slice(0, -5))
+            .filter(isBackupId);
         return res.status(200).json({ success: true, fileIds });
-        
-    } catch (error) {
-        return res.status(500).json({ error: 'Network Error conectando con GitHub API', message: error.message });
+    } catch {
+        return res.status(502).json({ error: "Error de conexión con GitHub." });
     }
 }

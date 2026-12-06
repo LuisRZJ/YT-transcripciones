@@ -1,101 +1,47 @@
-import { STORAGE_KEYS, SESSION_DURATION_MS } from "./state.js";
 import { refs, rerenderIcons } from "./dom.js";
 import { showToast } from "./ui-actions.js";
 import { scheduleHeaderOffsetSync } from "../app.js";
 
-/**
- * Comprueba si existe una sesión válida que no haya superado los 7 días.
- * @returns {boolean}
- */
-export function isSessionValid() {
-    const secret = localStorage.getItem(STORAGE_KEYS.vercelSyncSecret);
-    const expiryRaw = localStorage.getItem(STORAGE_KEYS.sessionExpiry);
-
-    if (!secret || !expiryRaw) {
-        return false;
+export function clearLegacyCredentials() {
+    for (const key of ["supadata_api_key", "openrouter_api_key", "google_ai_studio_api_key",
+        "vercel_sync_secret", "session_expiry", "google_ai_daily_usage"]) {
+        localStorage.removeItem(key);
     }
-
-    const expiryTime = Number(expiryRaw);
-    if (isNaN(expiryTime) || Date.now() >= expiryTime) {
-        return false;
-    }
-
-    return true;
 }
 
-/**
- * Valida el Vercel Sync Secret contra el endpoint de la nube.
- * @param {string} secret 
- * @returns {Promise<boolean>}
- */
-export async function verifyCloudSecret(secret) {
-    const cleanSecret = String(secret ?? "").trim();
-    if (!cleanSecret) {
-        throw new Error("Por favor ingresa la contraseña.");
-    }
-
+export async function isSessionValid() {
     try {
-        const res = await fetch("/api/pull", {
-            method: "GET",
-            headers: {
-                Authorization: `Bearer ${cleanSecret}`
-            }
-        });
-
-        if (res.status === 401 || res.status === 403) {
-            throw new Error("Contraseña incorrecta. Revisa tu Vercel Sync Secret.");
-        }
-
-        if (res.ok) {
-            return true;
-        }
-
-        // Si responde 404 (ej. servidor de desarrollo local estático como python -m http.server)
-        if (res.status === 404) {
-            if (cleanSecret.length < 3) {
-                throw new Error("La contraseña ingresada es demasiado corta.");
-            }
-            return true;
-        }
-    } catch (err) {
-        if (err.message && err.message.includes("Contraseña")) {
-            throw err;
-        }
-        // Si hay error de red estricto en local, se permite si tiene al menos 3 caracteres
-        if (cleanSecret.length >= 3) {
-            return true;
-        }
-        throw new Error("No se pudo conectar para verificar la contraseña. Intenta nuevamente.");
+        return (await fetch("/api/session", { cache: "no-store" })).ok;
+    } catch {
+        return false;
     }
-
-    return true;
 }
 
-/**
- * Inicia sesión guardando el secret y la fecha de expiración a 7 días.
- * @param {string} secret 
- */
+async function changeSession(data) {
+    const response = await fetch("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+        cache: "no-store"
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || "No se pudo verificar la sesión.");
+}
+
 export async function loginWithSecret(secret) {
-    const cleanSecret = String(secret ?? "").trim();
-    await verifyCloudSecret(cleanSecret);
-
-    const expiryTime = Date.now() + SESSION_DURATION_MS;
-    localStorage.setItem(STORAGE_KEYS.vercelSyncSecret, cleanSecret);
-    localStorage.setItem(STORAGE_KEYS.sessionExpiry, String(expiryTime));
-
+    await changeSession({ secret });
+    if (refs.loginSecretInput) refs.loginSecretInput.value = "";
     showMainApp();
-    return { success: true };
 }
 
-/**
- * Cierra la sesión activa y regresa a la pantalla de login.
- */
-export function logout() {
-    localStorage.removeItem(STORAGE_KEYS.sessionExpiry);
-    localStorage.removeItem(STORAGE_KEYS.vercelSyncSecret);
-
-    showLoginView();
-    showToast("Sesión cerrada correctamente.");
+export async function logout() {
+    try {
+        await changeSession({ action: "logout" });
+        showLoginView();
+        showToast("Sesión cerrada correctamente.");
+    } catch {
+        showToast("No se pudo cerrar sesión. Inténtalo de nuevo.");
+    }
 }
 
 /**
@@ -141,7 +87,6 @@ export function showLoginView() {
 
     if (refs.loginErrorMsg) {
         refs.loginErrorMsg.classList.add("hidden");
-        refs.loginErrorMsg.textContent = "";
     }
 
     rerenderIcons();

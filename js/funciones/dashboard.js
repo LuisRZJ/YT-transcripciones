@@ -1,7 +1,7 @@
 import { refs, rerenderIcons, byId } from "./dom.js";
 import { getHistory } from "./history.js";
 import { getFolders, getCategories, countTranscriptsInFolder, getColorConfig } from "./taxonomy.js";
-import { STORAGE_KEYS, state } from "./state.js";
+import { state } from "./state.js";
 
 function escapeHtml(value) {
     return String(value ?? "")
@@ -20,7 +20,6 @@ export function renderDashboard() {
     const allTranscripts = getHistory();
     const folders = getFolders();
     const categories = getCategories();
-    const hasSyncSecret = Boolean(localStorage.getItem(STORAGE_KEYS.vercelSyncSecret));
     const pendingPushCount = allTranscripts.filter((t) => !t.synced && t.videoId !== "unknown").length;
     const pendingPullCount = state.syncStatus?.pendingPullCount || 0;
     const isSyncing = Boolean(state.syncStatus?.isSyncing);
@@ -31,24 +30,7 @@ export function renderDashboard() {
     // ─── 1. Grid de Métricas Generales ──────────────────────────────────────────
     if (refs.dashStatsGrid) {
         let syncCardContent = "";
-        if (!hasSyncSecret) {
-            syncCardContent = `
-                <div data-action="open-settings-modal" class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs hover:shadow-xs hover:border-blue-300 transition-all cursor-pointer flex flex-col justify-between">
-                    <div class="flex items-center justify-between gap-2 mb-2">
-                        <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Copia Nube</span>
-                        <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center">
-                            <i data-lucide="cloud-off" class="w-4 h-4"></i>
-                        </div>
-                    </div>
-                    <div>
-                        <div class="text-base sm:text-lg font-bold text-slate-700">Sin configurar</div>
-                        <p class="text-xs text-blue-600 font-medium mt-0.5 flex items-center gap-1">
-                            Añadir Secret <i data-lucide="chevron-right" class="w-3 h-3"></i>
-                        </p>
-                    </div>
-                </div>
-            `;
-        } else if (isSyncing) {
+        if (isSyncing) {
             syncCardContent = `
                 <div class="bg-white rounded-xl border border-blue-300 bg-blue-50/50 p-4 shadow-2xs transition-all flex flex-col justify-between select-none">
                     <div class="flex items-center justify-between gap-2 mb-2">

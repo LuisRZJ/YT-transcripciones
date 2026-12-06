@@ -1,6 +1,6 @@
 import { refs, rerenderIcons } from "./dom.js";
 import { chunkText, formatChunkWithAI, generateMetaWithAI } from "./ai-processing.js";
-import { state, STORAGE_KEYS } from "./state.js";
+import { state } from "./state.js";
 import { renderSummaryContent } from "./ui-actions.js";
 import { createUsageTracker, formatTokens, formatSpeed, formatCost } from "./usage-meter.js";
 
@@ -61,7 +61,7 @@ function buildAiErrorMessage(error) {
     const rawMessage = String(error?.message || "").trim();
 
     if (status === 401 || /unauthorized|api key|auth/i.test(rawMessage)) {
-        return "No se pudo autenticar con el proveedor de IA. Revisa tus API Keys en Ajustes.";
+        return "El acceso a la IA requiere una sesión activa y credenciales válidas en Vercel.";
     }
 
     if (status === 402 || /insufficient credits|payment required|quota/i.test(rawMessage)) {
@@ -136,8 +136,6 @@ export async function processAndRender(data) {
         refs.actionButtonsGroup.classList.add("hidden");
     }
 
-    const openRouterKey = localStorage.getItem(STORAGE_KEYS.openrouterApiKey);
-    const googleKey = localStorage.getItem(STORAGE_KEYS.googleAiStudioApiKey);
 
     const tracker = createUsageTracker();
     state.aiUsage = null;
@@ -168,8 +166,6 @@ export async function processAndRender(data) {
                 renderUsageLive(tracker);
                 formattedChunk = await formatChunkWithAI(
                     chunks[i],
-                    openRouterKey,
-                    googleKey,
                     (usage) => {
                         tracker.add(usage);
                         renderUsageLive(tracker);
@@ -207,8 +203,6 @@ export async function processAndRender(data) {
             renderUsageLive(tracker);
             metaData = await generateMetaWithAI(
                 assembledFormattedText,
-                openRouterKey,
-                googleKey,
                 (usage) => {
                     tracker.add(usage);
                     renderUsageLive(tracker);

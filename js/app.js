@@ -1,10 +1,10 @@
 import { refs, rerenderIcons } from "./funciones/dom.js";
-import { state, STORAGE_KEYS, DEFAULT_AUDIO_FORMAT, DEFAULT_AUDIO_QUALITY } from "./funciones/state.js";
+import { state } from "./funciones/state.js";
 import { extractVideoId, fetchYouTubeMetadata } from "./funciones/youtube.js";
 import { fetchSupadataTranscript } from "./funciones/api-client.js";
 import { processAndRender } from "./funciones/processing.js";
 import { copyContent, downloadContent, executeForceFetch, showToast, switchTab } from "./funciones/ui-actions.js";
-import { closeSettingsModal, deleteApiKey, openSettingsModal, saveApiKey } from "./funciones/settings.js";
+import { closeSettingsModal, openSettingsModal, saveSettings } from "./funciones/settings.js";
 import {
 	closeHistoryModal,
 	deleteFromHistory,
@@ -38,25 +38,19 @@ import {
 	applyAllCloudUpdates,
 	backupToCloud,
 	checkCloudOnPageLoad,
-	checkCloudOnSecretSave,
 	continueWithLocalData,
 	dismissCloudUpdatesBanner,
 	importFromCloud,
 	isCloudRestoreModalOpen,
 	restoreFromCloud,
-	checkCloudSyncStatus,
 	syncBidirectionalFromDashboard
 } from "./funciones/cloud-sync.js";
 import { checkForAppUpdates, initServiceWorkerManager } from "./funciones/sw-manager.js";
-import { fetchAudioDownload, triggerBrowserDownload, formatDuration } from "./funciones/audio-downloader.js";
-import { isSessionValid, loginWithSecret, logout, showMainApp, showLoginView } from "./funciones/auth.js";
+import { clearLegacyCredentials, isSessionValid, loginWithSecret, logout, showMainApp, showLoginView } from "./funciones/auth.js";
 
 // Estado temporal para el picker de acción
 const pickerState = {
-	videoId: null,
-	url: null,
-	audioDownloadUrl: null,
-	audioTitle: null
+	videoId: null
 };
 
 // ─── Menú de cabecera ────────────────────────────────────────────────────────
@@ -116,7 +110,7 @@ export function scheduleHeaderOffsetSync() {
 
 // ─── Warning duplicados ──────────────────────────────────────────────────────
 
-function showDuplicateWarning(existingId, videoId) {
+function showDuplicateWarning(existingId) {
 	if (!refs.errorMessage) {
 		return;
 	}
@@ -129,9 +123,6 @@ function showDuplicateWarning(existingId, videoId) {
 			<button type="button" data-action="execute-force-fetch" class="px-3 py-1.5 bg-red-100 text-red-800 hover:bg-red-200 font-semibold text-sm rounded shadow-sm transition-colors border border-red-200 flex items-center gap-1">
 				<i data-lucide="refresh-cw" class="w-4 h-4"></i> Re-analizar (Sobreescribir)
 			</button>
-			<button type="button" data-action="pick-audio-duplicate" data-videoid="${videoId}" class="px-3 py-1.5 bg-purple-100 text-purple-800 hover:bg-purple-200 font-semibold text-sm rounded shadow-sm transition-colors border border-purple-200 flex items-center gap-1">
-				<i data-lucide="music" class="w-4 h-4"></i> Descargar Audio
-			</button>
 		</div>`;
 
 	rerenderIcons();
@@ -139,27 +130,17 @@ function showDuplicateWarning(existingId, videoId) {
 
 // ─── Modal Selector de Acción ────────────────────────────────────────────────
 
-function openActionPicker(videoId, url) {
+function openActionPicker(videoId) {
 	if (!refs.actionPickerModal) {
 		return;
 	}
 
 	pickerState.videoId = videoId;
-	pickerState.url = url;
-	pickerState.audioDownloadUrl = null;
-	pickerState.audioTitle = null;
 
 	// Mostrar el ID del video en el modal
 	const videoIdLabel = document.getElementById("actionPickerVideoId");
 	if (videoIdLabel) {
 		videoIdLabel.textContent = `Video ID: ${videoId}`;
-	}
-
-	// Mostrar/ocultar badge "Sin clave" en el botón de Audio
-	const badge = document.getElementById("audioPickerBadge");
-	if (badge) {
-		const hasRapidKey = !!localStorage.getItem(STORAGE_KEYS.rapidApiKey);
-		badge.classList.toggle("hidden", hasRapidKey);
 	}
 
 	refs.actionPickerModal.classList.remove("hidden");
@@ -189,122 +170,15 @@ function closeActionPicker() {
 	}, 300);
 }
 
-// ─── Panel de Audio ──────────────────────────────────────────────────────────
-
-function showAudioProcessing() {
-	if (refs.audioResultContainer) {
-		refs.audioResultContainer.classList.remove("hidden");
-	}
-
-	const processingState = document.getElementById("audioProcessingState");
-	const readyState = document.getElementById("audioReadyState");
-
-	if (processingState) {
-		processingState.classList.remove("hidden");
-	}
-
-	if (readyState) {
-		readyState.classList.add("hidden");
-	}
-
-	if (refs.audioProgressBar) {
-		refs.audioProgressBar.style.width = "0%";
-	}
-
-	if (refs.audioProgressText) {
-		refs.audioProgressText.textContent = "Iniciando proceso de audio...";
-	}
-
-	// Ocultar otros paneles para no confundir
-	if (refs.errorState) {
-		refs.errorState.classList.add("hidden");
-	}
-
-	if (refs.resultsContainer) {
-		refs.resultsContainer.classList.add("hidden");
-	}
-
-	if (refs.loadingState) {
-		refs.loadingState.classList.add("hidden");
-		refs.loadingState.classList.remove("flex");
-	}
-}
-
-function showAudioReady(title, duration) {
-	const processingState = document.getElementById("audioProcessingState");
-	const readyState = document.getElementById("audioReadyState");
-
-	if (processingState) {
-		processingState.classList.add("hidden");
-	}
-
-	if (readyState) {
-		readyState.classList.remove("hidden");
-	}
-
-	if (refs.audioResultTitle) {
-		const format = localStorage.getItem(STORAGE_KEYS.audioFormat) || DEFAULT_AUDIO_FORMAT;
-		const cleanTitle = (title && title !== "audio_youtube") ? title : `Audio de YouTube (${format.toUpperCase()})`;
-		refs.audioResultTitle.textContent = cleanTitle;
-	}
-
-	if (refs.audioResultDuration) {
-		if (typeof duration === "number" && duration > 0) {
-			refs.audioResultDuration.textContent = `Duración: ${formatDuration(duration)}`;
-			refs.audioResultDuration.classList.remove("hidden");
-		} else {
-			refs.audioResultDuration.classList.add("hidden");
-		}
-	}
-
-	rerenderIcons();
-}
-
-function hideAudioPanel() {
-	if (refs.audioResultContainer) {
-		refs.audioResultContainer.classList.add("hidden");
-	}
-}
-
-function updateAudioProgress(pct) {
-	if (refs.audioProgressBar) {
-		refs.audioProgressBar.style.width = `${pct}%`;
-	}
-
-	if (refs.audioProgressText) {
-		if (pct < 10) {
-			refs.audioProgressText.textContent = "Iniciando proceso de audio...";
-		} else if (pct < 50) {
-			refs.audioProgressText.textContent = `Procesando audio... ${pct}%`;
-		} else if (pct < 90) {
-			refs.audioProgressText.textContent = `Casi listo... ${pct}%`;
-		} else {
-			refs.audioProgressText.textContent = "Finalizando...";
-		}
-	}
-}
-
 // ─── Flujo de Transcripción ──────────────────────────────────────────────────
 
-async function runTranscriptFlow(url, videoId) {
-	const apiKey = localStorage.getItem(STORAGE_KEYS.supadataApiKey);
-	const openRouterKey = localStorage.getItem(STORAGE_KEYS.openrouterApiKey);
-	const googleKey = localStorage.getItem(STORAGE_KEYS.googleAiStudioApiKey);
-
-	if (!apiKey || (!openRouterKey && !googleKey)) {
-		openSettingsModal();
-		showToast("Por favor, configura tus API Keys primero.");
-		return;
-	}
-
-	hideAudioPanel();
-
+async function runTranscriptFlow(videoId) {
 	// Verificar si ya existe en el historial cuando el usuario pide Transcripción
 	if (!state.forceNextFetch) {
 		const history = getHistory();
 		const existing = history.find((item) => item.videoId === videoId);
 		if (existing) {
-			showDuplicateWarning(existing.id, videoId);
+			showDuplicateWarning(existing.id);
 			if (refs.errorState) {
 				refs.errorState.classList.remove("hidden");
 			}
@@ -339,12 +213,9 @@ async function runTranscriptFlow(url, videoId) {
 	}
 
 	try {
-		// Normalización canónica para garantizar compatibilidad universal con Supadata (watch, shorts, live, etc.)
-		const canonicalUrl = `https://www.youtube.com/watch?v=${videoId}`;
-
 		// Ejecución simultánea: transcripción de Supadata + metadatos y miniatura oficial (sin cuota)
 		const [transcriptResult, youtubeMetaResult] = await Promise.allSettled([
-			fetchSupadataTranscript(canonicalUrl, apiKey),
+			fetchSupadataTranscript(videoId),
 			fetchYouTubeMetadata(videoId)
 		]);
 
@@ -390,56 +261,6 @@ async function runTranscriptFlow(url, videoId) {
 	}
 }
 
-// ─── Flujo de Descarga de Audio ──────────────────────────────────────────────
-
-async function runAudioFlow(videoId) {
-	const rapidApiKey = localStorage.getItem(STORAGE_KEYS.rapidApiKey);
-
-	if (!rapidApiKey) {
-		showToast("Configura tu RapidAPI Key en Ajustes para descargar audio.");
-		openSettingsModal();
-		return;
-	}
-
-	const format = localStorage.getItem(STORAGE_KEYS.audioFormat) || DEFAULT_AUDIO_FORMAT;
-	const quality = localStorage.getItem(STORAGE_KEYS.audioQuality) || DEFAULT_AUDIO_QUALITY;
-
-	if (refs.submitBtn) {
-		refs.submitBtn.disabled = true;
-	}
-
-	showAudioProcessing();
-
-	try {
-		const result = await fetchAudioDownload(
-			videoId,
-			{ format, quality, rapidApiKey },
-			updateAudioProgress
-		);
-
-		pickerState.audioDownloadUrl = result.url;
-		pickerState.audioTitle = result.title;
-
-		showAudioReady(result.title, result.duration);
-	} catch (error) {
-		hideAudioPanel();
-
-		if (refs.errorMessage) {
-			refs.errorMessage.textContent = error && error.message
-				? error.message
-				: "No se pudo obtener el audio. Intenta de nuevo.";
-		}
-
-		if (refs.errorState) {
-			refs.errorState.classList.remove("hidden");
-		}
-	} finally {
-		if (refs.submitBtn) {
-			refs.submitBtn.disabled = false;
-		}
-	}
-}
-
 // ─── Submit del formulario ───────────────────────────────────────────────────
 
 async function handleTranscriptSubmit(event) {
@@ -472,8 +293,7 @@ async function handleTranscriptSubmit(event) {
 		return;
 	}
 
-	// Abrir modal de selección (Transcripción vs Audio)
-	openActionPicker(videoId, url);
+	openActionPicker(videoId);
 }
 
 // ─── Click global ────────────────────────────────────────────────────────────
@@ -547,11 +367,8 @@ async function handleGlobalClick(event) {
 		case "close-settings-modal":
 			closeSettingsModal();
 			break;
-		case "delete-api-key":
-			deleteApiKey();
-			break;
-		case "save-api-key":
-			saveApiKey(checkCloudOnSecretSave);
+		case "save-settings":
+			saveSettings();
 			break;
 		case "check-app-updates":
 			await checkForAppUpdates({ triggeredByUser: true });
@@ -719,55 +536,15 @@ async function handleGlobalClick(event) {
 			break;
 		case "pick-transcript":
 			closeActionPicker();
-			if (pickerState.url && pickerState.videoId) {
-				await runTranscriptFlow(pickerState.url, pickerState.videoId);
-			}
-
-			break;
-		case "pick-audio":
-			closeActionPicker();
 			if (pickerState.videoId) {
-				await runAudioFlow(pickerState.videoId);
+				await runTranscriptFlow(pickerState.videoId);
 			}
 
 			break;
-
-		case "pick-audio-duplicate":
-			if (actionNode.dataset.videoid) {
-				if (refs.errorState) {
-					refs.errorState.classList.add("hidden");
-				}
-				await runAudioFlow(actionNode.dataset.videoid);
-			}
-			break;
-
 		case "logout":
 			closeHeaderMenu();
-			logout();
+			await logout();
 			break;
-
-		// ── Descarga de audio ─────────────────────────────────────────────
-		case "download-audio": {
-			const dlUrl = pickerState.audioDownloadUrl;
-			const dlTitle = pickerState.audioTitle;
-			const format = localStorage.getItem(STORAGE_KEYS.audioFormat) || DEFAULT_AUDIO_FORMAT;
-
-			if (!dlUrl) {
-				showToast("No hay audio disponible para descargar.");
-				break;
-			}
-
-			const safeTitle = (dlTitle || "audio_youtube")
-				.replace(/[^a-z0-9\s_-]/gi, "")
-				.trim()
-				.replace(/\s+/g, "_")
-				.toLowerCase()
-				.slice(0, 80);
-
-			triggerBrowserDownload(dlUrl, `${safeTitle}.${format}`);
-			showToast("¡Descarga iniciada!");
-			break;
-		}
 
 		default:
 			break;
@@ -803,8 +580,7 @@ async function handleLoginSubmit(event) {
 		renderDashboard();
 		showToast("¡Sesión iniciada! Válida por 7 días.");
 
-		// Verificar inmediatamente datos de la nube con la clave introducida
-		await checkCloudOnSecretSave(secret);
+		await checkCloudOnPageLoad();
 	} catch (error) {
 		if (refs.loginErrorMsg) {
 			const errTextNode = document.getElementById("loginErrorText");
@@ -870,6 +646,7 @@ function handleKeyDown(event) {
 }
 
 async function initApp() {
+	clearLegacyCredentials();
 	rerenderIcons();
 	scheduleHeaderOffsetSync();
 
@@ -901,6 +678,14 @@ async function initApp() {
 
 	document.addEventListener("click", handleGlobalClick);
 	document.addEventListener("keydown", handleKeyDown);
+	window.addEventListener("session-expired", () => {
+		closeSettingsModal();
+		closeHistoryModal();
+		closeActionPicker();
+		dismissCloudUpdatesBanner();
+		continueWithLocalData({ silent: true });
+		showLoginView();
+	});
 	window.addEventListener("resize", scheduleHeaderOffsetSync);
 	window.addEventListener("load", scheduleHeaderOffsetSync);
 
@@ -920,7 +705,7 @@ async function initApp() {
 	await initServiceWorkerManager();
 
 	// Guard de Autenticación
-	if (isSessionValid()) {
+	if (await isSessionValid()) {
 		showMainApp();
 		renderDashboard();
 		await checkCloudOnPageLoad();

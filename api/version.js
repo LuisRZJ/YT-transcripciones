@@ -6,6 +6,7 @@ export default async function handler(req, res) {
     const version =
         process.env.APP_VERSION ||
         process.env.VERCEL_GIT_COMMIT_SHA ||
+        process.env.VERCEL_URL ||
         process.env.VERCEL_GIT_COMMIT_REF ||
         "local-development";
 

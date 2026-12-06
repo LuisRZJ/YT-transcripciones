@@ -61,15 +61,8 @@ export const refs = {
     contentJson: getById("content-json"),
 
     settingsModal: getById("settingsModal"),
-    modalApiKey: getById("modalApiKey"),
-    modalOrApiKey: getById("modalOrApiKey"),
     modalModelId: getById("modalModelId"),
-    modalGoogleAiKey: getById("modalGoogleAiKey"),
     modalAiProviderSelect: getById("modalAiProviderSelect"),
-    modalRapidApiKey: getById("modalRapidApiKey"),
-    modalAudioFormat: getById("modalAudioFormat"),
-    modalAudioQuality: getById("modalAudioQuality"),
-    modalSyncSecret: getById("modalSyncSecret"),
     btnCheckUpdates: getById("btnCheckUpdates"),
     iconCheckUpdates: getById("iconCheckUpdates"),
     txtCheckUpdates: getById("txtCheckUpdates"),
@@ -101,13 +94,6 @@ export const refs = {
     txtImport: getById("txtImport"),
 
     actionPickerModal: getById("actionPickerModal"),
-
-    audioResultContainer: getById("audioResultContainer"),
-    audioProgressBar: getById("audioProgressBar"),
-    audioProgressText: getById("audioProgressText"),
-    audioResultTitle: getById("audioResultTitle"),
-    audioResultDuration: getById("audioResultDuration"),
-    audioDownloadBtn: getById("audioDownloadBtn"),
 
     toast: getById("toast")
 };

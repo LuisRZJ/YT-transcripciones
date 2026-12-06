@@ -1,6 +1,6 @@
 import { byId, refs, rerenderIcons } from "./dom.js";
-import { state, STORAGE_KEYS } from "./state.js";
-import { normalizeOpenRouterKey } from "./api-client.js";
+import { state } from "./state.js";
+import { appFetch } from "./api-client.js";
 import { showToast } from "./ui-actions.js";
 import { getHistory, openHistoryModal, renderHistoryList, saveHistory } from "./history.js";
 import { getFolders, saveFolders, getCategories, saveCategories } from "./taxonomy.js";
@@ -87,15 +87,8 @@ function setCloudRestoreModalVisibility(isVisible) {
     rerenderIcons();
 }
 
-function hasOwn(obj, key) {
-    return Object.prototype.hasOwnProperty.call(obj, key);
-}
-
-async function getCloudRestoreData(syncSecret) {
-    const listRes = await fetch("/api/pull", {
-        method: "GET",
-        headers: { Authorization: `Bearer ${syncSecret}` }
-    });
+async function getCloudRestoreData() {
+    const listRes = await appFetch("/api/pull");
 
     if (!listRes.ok) {
         return null;
@@ -138,26 +131,19 @@ export function isCloudRestoreModalOpen() {
     return state.cloudRestore.isVisible;
 }
 
-export async function checkCloudSyncStatus(providedSecret) {
-    const syncSecret = providedSecret || localStorage.getItem(STORAGE_KEYS.vercelSyncSecret);
+export async function checkCloudSyncStatus() {
     const localHistory = getHistory();
     const pendingPush = localHistory.filter((item) => item.synced !== true && item.videoId !== "unknown").length;
     state.syncStatus.pendingPushCount = pendingPush;
-
-    if (!syncSecret) {
-        state.syncStatus.pendingPullCount = 0;
-        state.syncStatus.isChecking = false;
-        renderDashboard();
-        return;
-    }
 
     state.syncStatus.isChecking = true;
     renderDashboard();
 
     try {
-        const restoreData = await getCloudRestoreData(syncSecret);
+        const restoreData = await getCloudRestoreData();
         if (restoreData) {
             state.syncStatus.pendingPullCount = restoreData.missingCount || 0;
+            state.cloudRestore.totalCount = restoreData.totalCount;
             state.syncStatus.lastCheckedAt = Date.now();
         } else {
             state.syncStatus.pendingPullCount = 0;
@@ -170,33 +156,16 @@ export async function checkCloudSyncStatus(providedSecret) {
     }
 }
 
-export async function checkCloudOnSecretSave(syncSecret) {
-    if (!syncSecret) {
-        checkCloudSyncStatus();
-        return;
-    }
-
-    await checkCloudSyncStatus(syncSecret);
-    if (state.syncStatus.pendingPullCount > 0) {
-        showCloudRestoreModal(state.syncStatus.pendingPullCount, state.cloudRestore.totalCount);
-    }
-}
 export async function checkCloudOnPageLoad() {
-    const syncSecret = localStorage.getItem(STORAGE_KEYS.vercelSyncSecret);
-    if (!syncSecret) {
-        checkCloudSyncStatus();
-        return;
-    }
-
-    await checkCloudSyncStatus(syncSecret);
+    await checkCloudSyncStatus();
     if (state.syncStatus.pendingPullCount > 0 && !isCloudRestoreModalOpen()) {
         showCloudRestoreModal(state.syncStatus.pendingPullCount, state.cloudRestore.totalCount);
     }
 }
 
-export function continueWithLocalData() {
+export function continueWithLocalData({ silent = false } = {}) {
     hideCloudRestoreModal();
-    showToast("Continuando con datos locales. Puedes restaurar desde Historial cuando quieras.");
+    if (!silent) showToast("Continuando con datos locales. Puedes restaurar desde Historial cuando quieras.");
 }
 
 export async function restoreFromCloud() {
@@ -206,122 +175,23 @@ export async function restoreFromCloud() {
 }
 
 export async function importFromCloud() {
-    const syncSecret = localStorage.getItem(STORAGE_KEYS.vercelSyncSecret);
-    if (!syncSecret) {
-        setImportUiState("Importar desde Nube", false);
-        showToast("Falta el Secret de Vercel. Configúralo en Ajustes.");
-        return;
-    }
-
     setImportUiState("Verificando...");
     let localHistory = getHistory();
 
     try {
-        const listRes = await fetch("/api/pull", {
-            headers: { Authorization: `Bearer ${syncSecret}` }
-        });
+        const listRes = await appFetch("/api/pull");
 
         if (!listRes.ok) {
             throw new Error("Error listando archivos en la nube");
         }
 
         const listData = await listRes.json();
-        const cloudIdsRaw = listData.fileIds || [];
+        const cloudIdsRaw = (listData.fileIds || []).filter((id) => id !== "_api_keys");
 
-        let keysImported = false;
-        const keysIndex = cloudIdsRaw.indexOf("_api_keys");
-        if (keysIndex !== -1) {
-            cloudIdsRaw.splice(keysIndex, 1);
-            try {
-                const pullRes = await fetch("/api/pull?id=_api_keys", {
-                    headers: { Authorization: `Bearer ${syncSecret}` }
-                });
-
-                if (pullRes.ok) {
-                    const pullData = await pullRes.json();
-                    const keyData = pullData.data || {};
-
-                    const hasSupadata = hasOwn(keyData, "supadata_api_key");
-                    const hasOpenrouter = hasOwn(keyData, "openrouter_api_key");
-                    const hasModelId = hasOwn(keyData, "openrouter_model_id");
-                    const hasGoogleKey = hasOwn(keyData, "google_ai_studio_api_key");
-                    const hasProviderPref = hasOwn(keyData, "ai_provider_preference");
-                    const hasRapidApiKey = hasOwn(keyData, "rapidapi_key");
-                    const hasAudioFormat = hasOwn(keyData, "audio_format");
-                    const hasAudioQuality = hasOwn(keyData, "audio_quality");
-
-                    if (hasSupadata) {
-                        if (keyData.supadata_api_key) {
-                            localStorage.setItem(STORAGE_KEYS.supadataApiKey, keyData.supadata_api_key);
-                        } else {
-                            localStorage.removeItem(STORAGE_KEYS.supadataApiKey);
-                        }
-                    }
-
-                    if (hasOpenrouter) {
-                        const normalizedCloudOrKey = normalizeOpenRouterKey(keyData.openrouter_api_key);
-                        if (normalizedCloudOrKey) {
-                            localStorage.setItem(STORAGE_KEYS.openrouterApiKey, normalizedCloudOrKey);
-                        } else {
-                            localStorage.removeItem(STORAGE_KEYS.openrouterApiKey);
-                        }
-                    }
-
-                    if (hasModelId) {
-                        if (keyData.openrouter_model_id) {
-                            localStorage.setItem(STORAGE_KEYS.openrouterModelId, keyData.openrouter_model_id);
-                        } else {
-                            localStorage.removeItem(STORAGE_KEYS.openrouterModelId);
-                        }
-                    }
-
-                    if (hasGoogleKey) {
-                        if (keyData.google_ai_studio_api_key) {
-                            localStorage.setItem(STORAGE_KEYS.googleAiStudioApiKey, keyData.google_ai_studio_api_key);
-                        } else {
-                            localStorage.removeItem(STORAGE_KEYS.googleAiStudioApiKey);
-                        }
-                    }
-
-                    if (hasProviderPref) {
-                        if (keyData.ai_provider_preference) {
-                            localStorage.setItem(STORAGE_KEYS.aiProviderPreference, keyData.ai_provider_preference);
-                        } else {
-                            localStorage.removeItem(STORAGE_KEYS.aiProviderPreference);
-                        }
-                    }
-
-                    if (hasRapidApiKey) {
-                        if (keyData.rapidapi_key) {
-                            localStorage.setItem(STORAGE_KEYS.rapidApiKey, keyData.rapidapi_key);
-                        } else {
-                            localStorage.removeItem(STORAGE_KEYS.rapidApiKey);
-                        }
-                    }
-
-                    if (hasAudioFormat && keyData.audio_format) {
-                        localStorage.setItem(STORAGE_KEYS.audioFormat, keyData.audio_format);
-                    }
-
-                    if (hasAudioQuality && keyData.audio_quality) {
-                        localStorage.setItem(STORAGE_KEYS.audioQuality, keyData.audio_quality);
-                    }
-
-                    keysImported = hasSupadata || hasOpenrouter || hasModelId || hasGoogleKey || hasProviderPref || hasRapidApiKey;
-                }
-            } catch (e) {
-                console.error("Error importando claves API", e);
-            }
-        }
-
-        // 1.5. Importar Taxonomía (Carpetas y Categorías)
-        const hasTaxonomyInCloud = cloudIdsRaw.includes("_taxonomy");
         let taxonomyImported = false;
         if (hasTaxonomyInCloud) {
             try {
-                const taxRes = await fetch("/api/pull?id=_taxonomy", {
-                    headers: { Authorization: `Bearer ${syncSecret}` }
-                });
+                const taxRes = await appFetch("/api/pull?id=_taxonomy");
                 if (taxRes.ok) {
                     const taxJson = await taxRes.json();
                     const taxData = taxJson.data || {};
@@ -361,8 +231,6 @@ export async function importFromCloud() {
             if (taxonomyImported) {
                 renderHistoryList();
                 showToast("✓ Organización (carpetas/categorías) restaurada desde la nube.");
-            } else if (keysImported) {
-                showToast("Ajustes de IA restaurados, pero no hay transcripciones que importar.");
             } else {
                 showToast("La nube está vacía. No hay datos que importar.");
             }
@@ -380,9 +248,7 @@ export async function importFromCloud() {
             setImportUiState(`Importando ${missingLocally.length}...`);
             for (const pullId of missingLocally) {
                 try {
-                    const pullRes = await fetch(`/api/pull?id=${pullId}`, {
-                        headers: { Authorization: `Bearer ${syncSecret}` }
-                    });
+                    const pullRes = await appFetch(`/api/pull?id=${pullId}`);
 
                     const pullData = await pullRes.json();
                     if (pullData.data) {
@@ -406,9 +272,7 @@ export async function importFromCloud() {
             setImportUiState("Comparando versiones...");
             for (const videoId of overlap) {
                 try {
-                    const res = await fetch(`/api/pull?id=${videoId}`, {
-                        headers: { Authorization: `Bearer ${syncSecret}` }
-                    });
+                    const res = await appFetch(`/api/pull?id=${videoId}`);
 
                     if (!res.ok) {
                         continue;
@@ -428,12 +292,8 @@ export async function importFromCloud() {
         setImportUiState("Listo", false);
 
         if (importedCount === 0 && newerInCloud.length === 0) {
-            if (keysImported && taxonomyImported) {
-                showToast("✓ Ajustes y organización restaurados desde la nube.");
-            } else if (taxonomyImported) {
+            if (taxonomyImported) {
                 showToast("✓ Organización (carpetas/categorías) restaurada desde la nube.");
-            } else if (keysImported) {
-                showToast("✓ Todo está al día. Se restauraron ajustes de IA.");
             } else {
                 showToast("✓ Todo está al día. No hay datos nuevos en la nube.");
             }
@@ -444,9 +304,6 @@ export async function importFromCloud() {
             }
             if (taxonomyImported) {
                 message += "Organización restaurada. ";
-            }
-            if (keysImported) {
-                message += "Ajustes de IA restaurados.";
             }
             if (message) {
                 showToast(message.trim());
@@ -536,66 +393,16 @@ export function applyAllCloudUpdates() {
 }
 
 export async function backupToCloud() {
-    const syncSecret = localStorage.getItem(STORAGE_KEYS.vercelSyncSecret);
-    if (!syncSecret) {
-        setBackupUiState("Respaldar", false);
-        showToast("Falta el Secret de Vercel. Configúralo en el panel de Ajustes.");
-        return;
-    }
-
     const localHistory = getHistory();
     const pendingPush = localHistory.filter((item) => item.synced !== true && item.videoId !== "unknown");
 
-    setBackupUiState("Respaldando ajustes...");
-
-    let keysBackedUp = false;
-    try {
-        const sApiKey = localStorage.getItem(STORAGE_KEYS.supadataApiKey);
-        const orApiKey = normalizeOpenRouterKey(localStorage.getItem(STORAGE_KEYS.openrouterApiKey));
-        const modelId = localStorage.getItem(STORAGE_KEYS.openrouterModelId);
-        const googleKey = localStorage.getItem(STORAGE_KEYS.googleAiStudioApiKey);
-        const providerPref = localStorage.getItem(STORAGE_KEYS.aiProviderPreference) || "openrouter";
-        const rapidKey = localStorage.getItem(STORAGE_KEYS.rapidApiKey);
-        const audioFormat = localStorage.getItem(STORAGE_KEYS.audioFormat) || "mp3";
-        const audioQuality = localStorage.getItem(STORAGE_KEYS.audioQuality) || "128";
-
-        const res = await fetch("/api/push", {
-            method: "POST",
-            headers: {
-                Authorization: `Bearer ${syncSecret}`,
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                videoId: "_api_keys",
-                data: {
-                    supadata_api_key: sApiKey || null,
-                    openrouter_api_key: orApiKey || null,
-                    openrouter_model_id: modelId || null,
-                    google_ai_studio_api_key: googleKey || null,
-                    ai_provider_preference: providerPref,
-                    rapidapi_key: rapidKey || null,
-                    audio_format: audioFormat,
-                    audio_quality: audioQuality
-                }
-            })
-        });
-
-        if (res.ok) {
-            keysBackedUp = true;
-        }
-    } catch (e) {
-        console.error("Error subiendo claves API", e);
-    }
-
-    // Respaldar Taxonomía (Carpetas y Categorías)
     let taxonomyBackedUp = false;
     try {
         const localFolders = getFolders();
         const localCategories = getCategories();
-        const taxRes = await fetch("/api/push", {
+        const taxRes = await appFetch("/api/push", {
             method: "POST",
             headers: {
-                Authorization: `Bearer ${syncSecret}`,
                 "Content-Type": "application/json"
             },
             body: JSON.stringify({
@@ -615,8 +422,8 @@ export async function backupToCloud() {
     }
 
     if (pendingPush.length === 0) {
-        if (keysBackedUp || taxonomyBackedUp) {
-            showToast("✓ Ajustes y organización respaldados exitosamente. Las transcripciones ya están al día.");
+        if (taxonomyBackedUp) {
+            showToast("✓ Organización respaldada. Las transcripciones ya están al día.");
         } else {
             showToast("✓ Todo está respaldado. No hay nada nuevo que subir.");
         }
@@ -632,10 +439,9 @@ export async function backupToCloud() {
             count++;
             setBackupUiState(`Subiendo ${count}/${pendingPush.length}...`);
             try {
-                const pushRes = await fetch("/api/push", {
+                const pushRes = await appFetch("/api/push", {
                     method: "POST",
                     headers: {
-                        Authorization: `Bearer ${syncSecret}`,
                         "Content-Type": "application/json"
                     },
                     body: JSON.stringify({ videoId: item.videoId, data: item })
@@ -667,14 +473,6 @@ export async function backupToCloud() {
  * reportando el avance en tiempo real en la tarjeta.
  */
 export async function syncBidirectionalFromDashboard() {
-    const syncSecret = localStorage.getItem(STORAGE_KEYS.vercelSyncSecret);
-    if (!syncSecret) {
-        showToast("Falta el Secret de Vercel. Configúralo en Ajustes.");
-        const { openSettingsModal } = await import("./settings.js");
-        openSettingsModal();
-        return;
-    }
-
     if (state.syncStatus.isSyncing) {
         return;
     }
@@ -685,66 +483,21 @@ export async function syncBidirectionalFromDashboard() {
 
     try {
         // 1. Fase de Descarga (PULL)
-        const listRes = await fetch("/api/pull", {
-            headers: { Authorization: `Bearer ${syncSecret}` }
-        });
+        const listRes = await appFetch("/api/pull");
 
         if (!listRes.ok) {
             throw new Error(`Error conectando con la nube (HTTP ${listRes.status})`);
         }
 
         const listData = await listRes.json();
-        const cloudIdsRaw = listData.fileIds || [];
+        const cloudIdsRaw = (listData.fileIds || []).filter((id) => id !== "_api_keys");
 
-        // 1.1 Descargar claves si existen
-        const keysIndex = cloudIdsRaw.indexOf("_api_keys");
-        if (keysIndex !== -1) {
-            cloudIdsRaw.splice(keysIndex, 1);
-            try {
-                const pullRes = await fetch("/api/pull?id=_api_keys", {
-                    headers: { Authorization: `Bearer ${syncSecret}` }
-                });
-                if (pullRes.ok) {
-                    const pullData = await pullRes.json();
-                    const keyData = pullData.data || {};
-                    if (hasOwn(keyData, "supadata_api_key") && keyData.supadata_api_key) {
-                        localStorage.setItem(STORAGE_KEYS.supadataApiKey, keyData.supadata_api_key);
-                    }
-                    if (hasOwn(keyData, "openrouter_api_key") && keyData.openrouter_api_key) {
-                        localStorage.setItem(STORAGE_KEYS.openrouterApiKey, keyData.openrouter_api_key);
-                    }
-                    if (hasOwn(keyData, "openrouter_model_id") && keyData.openrouter_model_id) {
-                        localStorage.setItem(STORAGE_KEYS.openrouterModelId, keyData.openrouter_model_id);
-                    }
-                    if (hasOwn(keyData, "google_ai_studio_api_key") && keyData.google_ai_studio_api_key) {
-                        localStorage.setItem(STORAGE_KEYS.googleAiStudioApiKey, keyData.google_ai_studio_api_key);
-                    }
-                    if (hasOwn(keyData, "ai_provider_preference") && keyData.ai_provider_preference) {
-                        localStorage.setItem(STORAGE_KEYS.aiProviderPreference, keyData.ai_provider_preference);
-                    }
-                    if (hasOwn(keyData, "rapidapi_key") && keyData.rapidapi_key) {
-                        localStorage.setItem(STORAGE_KEYS.rapidApiKey, keyData.rapidapi_key);
-                    }
-                    if (hasOwn(keyData, "audio_format") && keyData.audio_format) {
-                        localStorage.setItem(STORAGE_KEYS.audioFormat, keyData.audio_format);
-                    }
-                    if (hasOwn(keyData, "audio_quality") && keyData.audio_quality) {
-                        localStorage.setItem(STORAGE_KEYS.audioQuality, keyData.audio_quality);
-                    }
-                }
-            } catch (e) {
-                // Continuar si falla
-            }
-        }
-
-        // 1.2 Descargar taxonomía si existe
+        // 1.1 Descargar taxonomía si existe
         const taxIndex = cloudIdsRaw.indexOf("_taxonomy");
         if (taxIndex !== -1) {
             cloudIdsRaw.splice(taxIndex, 1);
             try {
-                const taxRes = await fetch("/api/pull?id=_taxonomy", {
-                    headers: { Authorization: `Bearer ${syncSecret}` }
-                });
+                const taxRes = await appFetch("/api/pull?id=_taxonomy");
                 if (taxRes.ok) {
                     const taxJson = await taxRes.json();
                     const taxData = taxJson.data || {};
@@ -774,7 +527,7 @@ export async function syncBidirectionalFromDashboard() {
             }
         }
 
-        // 1.3 Descargar transcripciones remotas faltantes
+        // 1.2 Descargar transcripciones remotas faltantes
         let localHistory = getHistory();
         const localVideoIds = new Set(localHistory.map((item) => item.videoId));
         const missingLocally = cloudIdsRaw.filter((id) => !localVideoIds.has(id));
@@ -785,9 +538,7 @@ export async function syncBidirectionalFromDashboard() {
             renderDashboard();
 
             try {
-                const pullRes = await fetch(`/api/pull?id=${pullId}`, {
-                    headers: { Authorization: `Bearer ${syncSecret}` }
-                });
+                const pullRes = await appFetch(`/api/pull?id=${pullId}`);
                 if (pullRes.ok) {
                     const pullData = await pullRes.json();
                     if (pullData.data) {
@@ -805,51 +556,14 @@ export async function syncBidirectionalFromDashboard() {
             }
         }
 
-        // 2. Fase de Subida (PUSH)
-        state.syncStatus.currentStep = "Respaldando ajustes...";
+        state.syncStatus.currentStep = "Respaldando organización...";
         renderDashboard();
-
-        try {
-            const sApiKey = localStorage.getItem(STORAGE_KEYS.supadataApiKey);
-            const orApiKey = normalizeOpenRouterKey(localStorage.getItem(STORAGE_KEYS.openrouterApiKey));
-            const modelId = localStorage.getItem(STORAGE_KEYS.openrouterModelId);
-            const googleKey = localStorage.getItem(STORAGE_KEYS.googleAiStudioApiKey);
-            const providerPref = localStorage.getItem(STORAGE_KEYS.aiProviderPreference) || "openrouter";
-            const rapidKey = localStorage.getItem(STORAGE_KEYS.rapidApiKey);
-            const audioFormat = localStorage.getItem(STORAGE_KEYS.audioFormat) || "mp3";
-            const audioQuality = localStorage.getItem(STORAGE_KEYS.audioQuality) || "128";
-
-            await fetch("/api/push", {
-                method: "POST",
-                headers: {
-                    Authorization: `Bearer ${syncSecret}`,
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    videoId: "_api_keys",
-                    data: {
-                        supadata_api_key: sApiKey || null,
-                        openrouter_api_key: orApiKey || null,
-                        openrouter_model_id: modelId || null,
-                        google_ai_studio_api_key: googleKey || null,
-                        ai_provider_preference: providerPref,
-                        rapidapi_key: rapidKey || null,
-                        audio_format: audioFormat,
-                        audio_quality: audioQuality
-                    }
-                })
-            });
-        } catch (e) {
-            // Continuar
-        }
-
         try {
             const localFolders = getFolders();
             const localCategories = getCategories();
-            await fetch("/api/push", {
+            await appFetch("/api/push", {
                 method: "POST",
                 headers: {
-                    Authorization: `Bearer ${syncSecret}`,
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
@@ -873,10 +587,9 @@ export async function syncBidirectionalFromDashboard() {
             renderDashboard();
 
             try {
-                const pushRes = await fetch("/api/push", {
+                const pushRes = await appFetch("/api/push", {
                     method: "POST",
                     headers: {
-                        Authorization: `Bearer ${syncSecret}`,
                         "Content-Type": "application/json"
                     },
                     body: JSON.stringify({ videoId: item.videoId, data: item })

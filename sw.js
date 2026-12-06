@@ -1,6 +1,6 @@
 const NETWORK_TIMEOUT_MS = 5000;
-const PRECACHE_CACHE_NAME = "yt-transcripciones-precache-v4";
-const RUNTIME_CACHE_NAME = "yt-transcripciones-runtime-v4";
+const PRECACHE_CACHE_NAME = "yt-transcripciones-precache-v6";
+const RUNTIME_CACHE_NAME = "yt-transcripciones-runtime-v6";
 
 const PRECACHE_URLS = [
     "/",
@@ -18,7 +18,6 @@ const PRECACHE_URLS = [
     "/js/funciones/cloud-sync.js",
     "/js/funciones/ai-processing.js",
     "/js/funciones/sw-manager.js",
-    "/js/funciones/audio-downloader.js",
     "/js/funciones/auth.js",
     "/js/funciones/dashboard.js",
     "/js/funciones/taxonomy.js",
@@ -178,6 +177,9 @@ self.addEventListener("fetch", (event) => {
     }
 
     const requestUrl = new URL(request.url);
+    if (requestUrl.origin === self.location.origin && requestUrl.pathname.startsWith("/api/")) {
+        return;
+    }
     if (requestUrl.protocol !== "http:" && requestUrl.protocol !== "https:") {
         return;
     }
