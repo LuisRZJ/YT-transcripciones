@@ -1,7 +1,7 @@
 import { byId, refs, rerenderIcons } from "./dom.js";
 import { state, STORAGE_KEYS } from "./state.js";
 import { extractVideoId } from "./youtube.js";
-import { renderSummaryContent, showToast, stripMarkdown, switchTab } from "./ui-actions.js";
+import { downloadBlob, renderSummaryContent, showToast, stripMarkdown, switchTab } from "./ui-actions.js";
 import { renderVideoMetaPreview, renderUsageSummary } from "./processing.js";
 import { renderDashboard } from "./dashboard.js";
 import {
@@ -16,6 +16,7 @@ import {
     updateCategory,
     deleteCategory,
     assignTranscriptOrganization,
+    moveTranscriptsToFolder,
     countTranscriptsInFolder,
     countTranscriptsWithoutFolder,
     countTranscriptsInCategory
@@ -35,6 +36,7 @@ function escapeHtml(value) {
 let activeFolderFilter = "all"; // "all" | "root" | folderId
 let activeCategoryFilter = null; // null | categoryId
 let activeSearchQuery = "";
+const selectedHistoryIds = new Set();
 
 export function getHistory() {
     try {
@@ -316,6 +318,108 @@ function renderActiveFiltersBar(filteredCount, totalCount) {
     bar.innerHTML = chips.join("");
 }
 
+function visibleHistoryCheckboxes() {
+    return refs.historyListContainer?.querySelectorAll("input[data-history-select-id]") ?? [];
+}
+
+function updateHistorySelectionControls() {
+    const checkboxes = visibleHistoryCheckboxes();
+    const visibleSelected = Array.from(checkboxes).filter((checkbox) => checkbox.checked).length;
+    const total = selectedHistoryIds.size;
+    const hiddenSelected = total - visibleSelected;
+
+    if (refs.historySelectVisible) {
+        refs.historySelectVisible.disabled = checkboxes.length === 0;
+        refs.historySelectVisible.checked = checkboxes.length > 0 && visibleSelected === checkboxes.length;
+        refs.historySelectVisible.indeterminate = visibleSelected > 0 && visibleSelected < checkboxes.length;
+    }
+    if (refs.historySelectionCount) {
+        const hidden = hiddenSelected > 0 ? ` · ${hiddenSelected} fuera del filtro` : "";
+        refs.historySelectionCount.textContent = `${total} ${total === 1 ? "seleccionada" : "seleccionadas"}${hidden}`;
+    }
+    refs.historySelectionBar?.classList.toggle("hidden", checkboxes.length === 0 && total === 0);
+    refs.historySelectionActions?.classList.toggle("hidden", total === 0);
+}
+
+function renderHistorySelectionFolders(folders) {
+    const select = refs.historySelectionFolder;
+    if (!select) return;
+
+    const previous = select.value;
+    select.innerHTML = [
+        '<option value="" disabled>Carpeta de destino</option>',
+        '<option value="root">Sin carpeta</option>',
+        ...folders.map((folder) => `<option value="${escapeHtml(folder.id)}">${escapeHtml(folder.name)}</option>`)
+    ].join("");
+    select.value = previous === "root" || folders.some((folder) => folder.id === previous) ? previous : "";
+}
+
+export function handleHistorySelectionChange(event) {
+    const checkbox = event.target;
+    const targets = checkbox === refs.historySelectVisible ? visibleHistoryCheckboxes() :
+        checkbox.matches("input[data-history-select-id]") ? [checkbox] : [];
+    if (!targets.length) return;
+
+    for (const input of targets) {
+        input.checked = checkbox.checked;
+        const id = input.dataset.historySelectId;
+        if (input.checked) selectedHistoryIds.add(id);
+        else selectedHistoryIds.delete(id);
+    }
+    updateHistorySelectionControls();
+}
+
+export function clearHistorySelection() {
+    selectedHistoryIds.clear();
+    for (const checkbox of visibleHistoryCheckboxes()) {
+        checkbox.checked = false;
+    }
+    updateHistorySelectionControls();
+    refs.historySelectVisible?.focus();
+}
+
+export function handleMoveHistorySelection(event) {
+    event.preventDefault();
+    const target = refs.historySelectionFolder?.value;
+    if (!target || selectedHistoryIds.size === 0) return;
+
+    try {
+        const moved = moveTranscriptsToFolder(selectedHistoryIds, target === "root" ? null : target);
+        openHistoryModalWithFolder(target);
+        if (moved > 0) {
+            showToast(moved === 1 ? "1 transcripción movida." : `${moved} transcripciones movidas.`);
+        } else {
+            showToast(selectedHistoryIds.size ? "La selección ya está en ese destino." : "La selección ya no está disponible.");
+        }
+    } catch (error) {
+        showToast(error.message || "No se pudo mover la selección.");
+    }
+}
+
+export function downloadHistorySelection() {
+    const items = getHistory().filter((item) => selectedHistoryIds.has(String(item.id)));
+    if (items.length === 0) {
+        renderHistoryList();
+        return;
+    }
+
+    const parts = [`EXTRACTO DE TRANSCRIPCIONES\n${items.length} en total\n`];
+    items.forEach((item, index) => {
+        const title = String(item.title || "Sin título").replace(/[\r\n]+/g, " ").trim();
+        parts.push(`\n==================================================\n${index + 1}. ${title}\n`);
+        if (/^[A-Za-z0-9_-]{11}$/.test(item.videoId)) {
+            parts.push(`Fuente: https://www.youtube.com/watch?v=${item.videoId}\n`);
+        }
+        if (item.authorName) parts.push(`Canal: ${item.authorName}\n`);
+        if (item.date) parts.push(`Guardada: ${item.date}\n`);
+        parts.push("\n", item.formattedText || "[Texto no disponible]", "\n");
+        if (item.summary) parts.push("\n--- RESUMEN ---\n", item.summary, "\n");
+    });
+
+    downloadBlob(new Blob(parts, { type: "text/plain;charset=utf-8" }), "extracto-de-transcripciones.txt");
+    showToast("Descarga del extracto iniciada.");
+}
+
 // ─── Renderizado Principal de la Lista de Transcripciones ───────────────────
 
 export function renderHistoryList() {
@@ -330,6 +434,12 @@ export function renderHistoryList() {
     const categories = getCategories();
     const foldersMap = Object.fromEntries(folders.map((f) => [f.id, f]));
     const categoriesMap = Object.fromEntries(categories.map((c) => [c.id, c]));
+
+    const existingIds = new Set(allHistory.map((item) => String(item.id)));
+    for (const id of selectedHistoryIds) {
+        if (!existingIds.has(id)) selectedHistoryIds.delete(id);
+    }
+    renderHistorySelectionFolders(folders);
 
     // Renderizar panel de navegación lateral
     renderFoldersNav(allHistory);
@@ -381,6 +491,7 @@ export function renderHistoryList() {
                 `}
             </div>
         `;
+        updateHistorySelectionControls();
         rerenderIcons();
         return;
     }
@@ -458,7 +569,17 @@ export function renderHistoryList() {
 
         return `
             <div class="bg-white border border-slate-300 rounded-xl p-4 sm:p-5 shadow-xs hover:shadow-sm transition-all flex flex-col md:flex-row gap-4 sm:gap-5 justify-between items-start md:items-center overflow-hidden">
-                ${thumbnailHtml}
+                <div class="relative w-full sm:w-48 md:w-44 shrink-0">
+                    ${thumbnailHtml}
+                    ${item.id != null && item.id !== "" ? `
+                        <label class="absolute top-2 left-2 z-10 grid place-items-center h-8 w-8 rounded-lg bg-white border border-slate-300 shadow-sm cursor-pointer"
+                            title="Seleccionar transcripción">
+                            <input type="checkbox" data-history-select-id="${escapeHtml(item.id)}"
+                                aria-label="Seleccionar ${safeTitle}" ${selectedHistoryIds.has(String(item.id)) ? "checked" : ""}
+                                class="w-4 h-4 accent-blue-700">
+                        </label>
+                    ` : ""}
+                </div>
                 <div class="flex-1 min-w-0 w-full" style="max-width: 100%;">
                     <div class="flex items-center gap-2 flex-wrap mb-1.5">
                         ${folderBadge}
@@ -493,6 +614,7 @@ export function renderHistoryList() {
         `;
     }).join("");
 
+    updateHistorySelectionControls();
     rerenderIcons();
     renderDashboard();
 }
@@ -960,15 +1082,7 @@ export function downloadFromHistory(id) {
     const safeTitle = (item.title || "transcripcion").replace(/[^a-z0-9]/gi, "_").toLowerCase();
     const content = `${item.title}\n\nFecha guardado: ${item.date}\n\n${item.formattedText}\n\n--- RESUMEN ---\n${item.summary}`;
 
-    const blob = new Blob([content], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${safeTitle}_history.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadBlob(new Blob([content], { type: "text/plain" }), `${safeTitle}_history.txt`);
 
     showToast("¡Archivo de historial descargado!");
 }

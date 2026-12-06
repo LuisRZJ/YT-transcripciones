@@ -1,6 +1,6 @@
 const NETWORK_TIMEOUT_MS = 5000;
-const PRECACHE_CACHE_NAME = "yt-transcripciones-precache-v6";
-const RUNTIME_CACHE_NAME = "yt-transcripciones-runtime-v6";
+const PRECACHE_CACHE_NAME = "yt-transcripciones-precache-v7";
+const RUNTIME_CACHE_NAME = "yt-transcripciones-runtime-v7";
 
 const PRECACHE_URLS = [
     "/",

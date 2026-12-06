@@ -233,6 +233,26 @@ export function assignTranscriptOrganization(transcriptId, { folderId, categoryI
     return item;
 }
 
+export function moveTranscriptsToFolder(ids, folderId) {
+    if (folderId !== null && !getFolders().some((folder) => folder.id === folderId)) {
+        throw new Error("La carpeta de destino ya no existe.");
+    }
+
+    const history = getHistory();
+    let movedCount = 0;
+    for (const item of history) {
+        if (ids.has(String(item.id)) && (item.folderId || null) !== folderId) {
+            item.folderId = folderId;
+            item.synced = false;
+            movedCount++;
+        }
+    }
+    if (movedCount) {
+        saveHistory(history);
+    }
+    return movedCount;
+}
+
 // ─── Conteos y Utilidades ───────────────────────────────────────────────────
 
 export function countTranscriptsInFolder(folderId) {

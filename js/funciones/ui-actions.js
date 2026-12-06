@@ -72,17 +72,23 @@ export function downloadContent() {
         mimeType = "application/json";
     }
 
-    const blob = new Blob([contentToDownload], { type: mimeType });
-    const url = URL.createObjectURL(blob);
+    downloadBlob(new Blob([contentToDownload], { type: mimeType }), fileName);
+    showToast("¡Archivo descargado!");
+}
+
+export function downloadBlob(blob, fileName) {
     const link = document.createElement("a");
+    const url = URL.createObjectURL(blob);
     link.href = url;
     link.download = fileName;
     document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-
-    showToast("¡Archivo descargado!");
+    try {
+        link.click();
+    } finally {
+        link.remove();
+        // Da tiempo al navegador de leer el archivo, incluso si el extracto es grande.
+        setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    }
 }
 
 export function showToast(message) {

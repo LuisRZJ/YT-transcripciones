@@ -75,6 +75,12 @@ export const refs = {
     categoriesNavContainer: getById("categoriesNavContainer"),
     historySearchInput: getById("historySearchInput"),
     activeFiltersBar: getById("activeFiltersBar"),
+    historySelectionBar: getById("historySelectionBar"),
+    historySelectVisible: getById("historySelectVisible"),
+    historySelectionCount: getById("historySelectionCount"),
+    historySelectionActions: getById("historySelectionActions"),
+    historySelectionFolder: getById("historySelectionFolder"),
+    historyMoveSelectionForm: getById("historyMoveSelectionForm"),
 
     folderModal: getById("folderModal"),
     folderForm: getById("folderForm"),

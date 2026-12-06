@@ -501,6 +501,32 @@
                         </div>
                     </div>
 
+                    <div id="historySelectionBar" class="hidden sticky top-0 z-20 bg-white rounded-xl shadow-sm border border-slate-200 p-3 sm:p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label class="inline-flex items-center gap-2 text-sm font-semibold text-slate-700">
+                                <input type="checkbox" id="historySelectVisible" class="w-4 h-4 accent-blue-700 disabled:opacity-50">
+                                Seleccionar visibles
+                            </label>
+                            <span id="historySelectionCount" role="status" class="text-sm text-slate-600">0 seleccionadas</span>
+                        </div>
+                        <div id="historySelectionActions" class="hidden flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" data-action="history-export-selection" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold">
+                                <i data-lucide="download" class="w-4 h-4"></i> Descargar extracto
+                            </button>
+                            <form id="historyMoveSelectionForm" class="flex flex-wrap items-center gap-2">
+                                <label for="historySelectionFolder" class="sr-only">Carpeta de destino</label>
+                                <select id="historySelectionFolder" required class="max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-700">
+                                </select>
+                                <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-100 text-sm font-semibold text-slate-700">
+                                    <i data-lucide="folder-input" class="w-4 h-4"></i> Mover
+                                </button>
+                            </form>
+                            <button type="button" data-action="history-clear-selection" class="px-2 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">
+                                Limpiar selección
+                            </button>
+                        </div>
+                    </div>
+
                     <!-- Lista de Tarjetas de Transcripción -->
                     <div id="historyListContainer" class="flex flex-col gap-4 min-h-0">
                         <!-- Tarjetas inyectadas dinámicamente -->

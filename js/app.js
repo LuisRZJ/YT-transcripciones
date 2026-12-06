@@ -9,6 +9,10 @@ import {
 	closeHistoryModal,
 	deleteFromHistory,
 	downloadFromHistory,
+	downloadHistorySelection,
+	clearHistorySelection,
+	handleHistorySelectionChange,
+	handleMoveHistorySelection,
 	getHistory,
 	loadFromHistory,
 	openHistoryModal,
@@ -401,6 +405,12 @@ async function handleGlobalClick(event) {
 			}
 
 			break;
+		case "history-export-selection":
+			downloadHistorySelection();
+			break;
+		case "history-clear-selection":
+			clearHistorySelection();
+			break;
 		case "history-delete":
 			if (actionNode.dataset.id) {
 				deleteFromHistory(actionNode.dataset.id);
@@ -675,6 +685,9 @@ async function initApp() {
 			setSearchQuery(e.target.value);
 		});
 	}
+
+	refs.historyModal?.addEventListener("change", handleHistorySelectionChange);
+	refs.historyMoveSelectionForm?.addEventListener("submit", handleMoveHistorySelection);
 
 	document.addEventListener("click", handleGlobalClick);
 	document.addEventListener("keydown", handleKeyDown);
