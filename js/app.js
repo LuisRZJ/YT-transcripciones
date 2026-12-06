@@ -5,6 +5,7 @@ import { fetchSupadataTranscript } from "./funciones/api-client.js";
 import { processAndRender } from "./funciones/processing.js";
 import { copyContent, downloadContent, executeForceFetch, showToast, switchTab } from "./funciones/ui-actions.js";
 import { closeSettingsModal, openSettingsModal, saveSettings } from "./funciones/settings.js";
+import { dismissConfirmation, initFieldFeedback } from "./funciones/feedback.js";
 import {
 	closeHistoryModal,
 	deleteFromHistory,
@@ -29,8 +30,6 @@ import {
 	closeCategoryModal,
 	handleCategoryFormSubmit,
 	promptDeleteFolder,
-	confirmDeleteFolder,
-	closeDeleteFolderModal,
 	openAssignModal,
 	closeAssignModal,
 	handleAssignFormSubmit,
@@ -413,7 +412,7 @@ async function handleGlobalClick(event) {
 			break;
 		case "history-delete":
 			if (actionNode.dataset.id) {
-				deleteFromHistory(actionNode.dataset.id);
+				await deleteFromHistory(actionNode.dataset.id, actionNode);
 			}
 
 			break;
@@ -429,7 +428,7 @@ async function handleGlobalClick(event) {
 			break;
 		case "delete-folder-prompt":
 			if (actionNode.dataset.id) {
-				promptDeleteFolder(actionNode.dataset.id);
+				await promptDeleteFolder(actionNode.dataset.id, actionNode);
 			}
 			break;
 		case "close-folder-modal":
@@ -452,15 +451,6 @@ async function handleGlobalClick(event) {
 			break;
 		case "close-category-modal":
 			closeCategoryModal();
-			break;
-		case "confirm-delete-folder-keep":
-			confirmDeleteFolder("keep-items");
-			break;
-		case "confirm-delete-folder-purge":
-			confirmDeleteFolder("delete-items");
-			break;
-		case "close-delete-folder-modal":
-			closeDeleteFolderModal();
 			break;
 		case "history-organize":
 			if (actionNode.dataset.id) {
@@ -611,7 +601,7 @@ async function handleLoginSubmit(event) {
 }
 
 function handleKeyDown(event) {
-	if (event.key !== "Escape") {
+	if (event.key !== "Escape" || refs.confirmationDialog?.open) {
 		return;
 	}
 
@@ -628,11 +618,6 @@ function handleKeyDown(event) {
 	// Sub-modales de organización dentro de la biblioteca
 	if (refs.assignModal && !refs.assignModal.classList.contains("hidden")) {
 		closeAssignModal();
-		return;
-	}
-
-	if (refs.deleteFolderConfirmModal && !refs.deleteFolderConfirmModal.classList.contains("hidden")) {
-		closeDeleteFolderModal();
 		return;
 	}
 
@@ -657,6 +642,7 @@ function handleKeyDown(event) {
 
 async function initApp() {
 	clearLegacyCredentials();
+	initFieldFeedback();
 	rerenderIcons();
 	scheduleHeaderOffsetSync();
 
@@ -692,6 +678,7 @@ async function initApp() {
 	document.addEventListener("click", handleGlobalClick);
 	document.addEventListener("keydown", handleKeyDown);
 	window.addEventListener("session-expired", () => {
+		dismissConfirmation();
 		closeSettingsModal();
 		closeHistoryModal();
 		closeActionPicker();

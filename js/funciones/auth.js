@@ -1,4 +1,5 @@
 import { refs, rerenderIcons } from "./dom.js";
+import { clearFieldFeedback } from "./feedback.js";
 import { showToast } from "./ui-actions.js";
 import { scheduleHeaderOffsetSync } from "../app.js";
 
@@ -83,6 +84,7 @@ export function showLoginView() {
     // Resetear formulario de login si existe
     if (refs.loginSecretInput) {
         refs.loginSecretInput.value = "";
+        clearFieldFeedback(refs.loginSecretInput);
     }
 
     if (refs.loginErrorMsg) {

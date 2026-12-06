@@ -82,10 +82,12 @@
                         <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                             <i data-lucide="lock" class="w-5 h-5"></i>
                         </div>
-                        <input type="password" id="loginSecretInput" required autofocus
+                        <input type="password" id="loginSecretInput" required autofocus aria-describedby="loginSecretFeedback"
+                            data-required-message="Ingresa tu contraseña para continuar."
                             class="block w-full pl-10 pr-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all text-sm bg-slate-50/50 focus:bg-white"
                             placeholder="Contraseña de respaldo en la nube">
                     </div>
+                    <p id="loginSecretFeedback" class="field-feedback" hidden></p>
                 </div>
 
                 <div id="loginErrorMsg" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2">
@@ -121,10 +123,13 @@
                         <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                             <i data-lucide="link" class="text-slate-500 w-5 h-5"></i>
                         </div>
-                        <input type="url" id="youtubeUrl" required
+                        <input type="url" id="youtubeUrl" required aria-describedby="youtubeUrlFeedback"
+                            data-required-message="Ingresa el enlace del video de YouTube."
+                            data-invalid-message="Escribe un enlace completo, por ejemplo https://youtu.be/…"
                             class="block w-full pl-10 pr-3 py-2 border border-slate-400 rounded-lg focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all text-sm"
                             placeholder="https://www.youtube.com/watch?v=..., shorts/... o live/...">
                     </div>
+                    <p id="youtubeUrlFeedback" class="field-feedback" hidden></p>
                 </div>
 
                 <!-- Botón de Envío -->
@@ -515,11 +520,14 @@
                             </button>
                             <form id="historyMoveSelectionForm" class="flex flex-wrap items-center gap-2">
                                 <label for="historySelectionFolder" class="sr-only">Carpeta de destino</label>
-                                <select id="historySelectionFolder" required class="max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-700">
+                                <select id="historySelectionFolder" required aria-describedby="historySelectionFolderFeedback"
+                                    data-required-message="Elige una carpeta de destino o Sin carpeta."
+                                    class="max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-700">
                                 </select>
                                 <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-100 text-sm font-semibold text-slate-700">
                                     <i data-lucide="folder-input" class="w-4 h-4"></i> Mover
                                 </button>
+                                <p id="historySelectionFolderFeedback" class="field-feedback w-full" hidden></p>
                             </form>
                             <button type="button" data-action="history-clear-selection" class="px-2 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">
                                 Limpiar selección
@@ -555,7 +563,10 @@
                 <input type="hidden" id="folderIdInput" value="">
                 <div>
                     <label for="folderNameInput" class="block text-sm font-semibold text-slate-800 mb-1">Nombre de la carpeta</label>
-                    <input type="text" id="folderNameInput" required placeholder="Ej. Cursos de IA, Podcasts..." class="w-full px-3 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm">
+                    <input type="text" id="folderNameInput" required aria-describedby="folderNameFeedback"
+                        data-required-message="Escribe un nombre para la carpeta."
+                        placeholder="Ej. Cursos de IA, Podcasts..." class="w-full px-3 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm">
+                    <p id="folderNameFeedback" class="field-feedback" hidden></p>
                 </div>
 
                 <div>
@@ -595,7 +606,10 @@
                 <input type="hidden" id="categoryIdInput" value="">
                 <div>
                     <label for="categoryNameInput" class="block text-sm font-semibold text-slate-800 mb-1">Nombre de la categoría</label>
-                    <input type="text" id="categoryNameInput" required placeholder="Ej. Tutorial, Finanzas, Resumen..." class="w-full px-3 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-purple-600 outline-none text-sm">
+                    <input type="text" id="categoryNameInput" required aria-describedby="categoryNameFeedback"
+                        data-required-message="Escribe un nombre para la categoría."
+                        placeholder="Ej. Tutorial, Finanzas, Resumen..." class="w-full px-3 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-purple-600 outline-none text-sm">
+                    <p id="categoryNameFeedback" class="field-feedback" hidden></p>
                 </div>
 
                 <div>
@@ -618,33 +632,17 @@
         </div>
     </div>
 
-    <!-- Modal de Confirmación de Borrado de Carpeta con Casos Límite -->
-    <div id="deleteFolderConfirmModal" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[70] flex items-center justify-center p-4 opacity-0 transition-opacity duration-200">
-        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
-            <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
-                <i data-lucide="alert-triangle" class="w-6 h-6"></i>
-            </div>
-            <h3 class="text-lg font-bold text-slate-900 text-center">¿Eliminar carpeta?</h3>
-            <p id="deleteFolderPromptMsg" class="text-sm text-slate-600 text-center leading-relaxed">
-                Esta carpeta contiene transcripciones. Elige qué deseas hacer con ellas:
-            </p>
-            <input type="hidden" id="deleteTargetFolderId" value="">
-
-            <div class="space-y-2.5 pt-2">
-                <button type="button" data-action="confirm-delete-folder-keep" class="w-full px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 font-semibold rounded-lg transition-colors text-sm flex items-center justify-center gap-2 text-left">
-                    <i data-lucide="folder-minus" class="w-4 h-4 shrink-0"></i>
-                    <span>Solo eliminar carpeta (Conservar transcripciones en "Sin carpeta")</span>
-                </button>
-                <button type="button" data-action="confirm-delete-folder-purge" class="w-full px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg transition-colors text-sm flex items-center justify-center gap-2">
-                    <i data-lucide="trash-2" class="w-4 h-4 shrink-0"></i>
-                    <span>Eliminar carpeta y todas sus transcripciones</span>
-                </button>
-                <button type="button" data-action="close-delete-folder-modal" class="w-full px-4 py-2 text-slate-600 hover:bg-slate-100 font-medium rounded-lg transition-colors text-sm">
-                    Cancelar
-                </button>
-            </div>
-        </div>
-    </div>
+    <dialog id="confirmationDialog" class="confirmation-dialog" role="alertdialog"
+        aria-labelledby="confirmationTitle" aria-describedby="confirmationMessage">
+        <div class="confirmation-icon" aria-hidden="true"><i data-lucide="trash-2"></i></div>
+        <h2 id="confirmationTitle"></h2>
+        <p id="confirmationMessage"></p>
+        <form id="confirmationActions" class="confirmation-actions" method="dialog">
+            <button type="submit" value="cancel" autofocus>Cancelar</button>
+            <button type="submit" value="alternate" id="confirmationAlternate" hidden></button>
+            <button type="submit" value="confirm" id="confirmationAccept"></button>
+        </form>
+    </dialog>
 
     <!-- Modal para Asignar / Organizar Transcripción -->
     <div id="assignModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[65] flex items-center justify-center p-4 opacity-0 transition-opacity duration-200">
@@ -713,9 +711,9 @@
     </div>
 
     <!-- Notificación Toast -->
-    <div id="toast" class="fixed bottom-4 right-4 transform translate-y-20 opacity-0 transition-all duration-300 bg-slate-800 text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 z-50">
+    <div id="toast" role="status" class="fixed bottom-4 right-4 transform translate-y-20 opacity-0 transition-all duration-300 bg-slate-800 text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 z-50">
         <i data-lucide="check-circle" class="w-5 h-5 text-green-400"></i>
-        <span class="text-sm font-medium">¡Acción completada!</span>
+        <span class="text-sm font-medium"></span>
     </div>
 
     <!-- Modal Selector de Acción -->

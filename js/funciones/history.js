@@ -4,6 +4,7 @@ import { extractVideoId } from "./youtube.js";
 import { downloadBlob, renderSummaryContent, showToast, stripMarkdown, switchTab } from "./ui-actions.js";
 import { renderVideoMetaPreview, renderUsageSummary } from "./processing.js";
 import { renderDashboard } from "./dashboard.js";
+import { clearFieldFeedback, requestConfirmation } from "./feedback.js";
 import {
     COLOR_PALETTE,
     getColorConfig,
@@ -371,6 +372,7 @@ export function handleHistorySelectionChange(event) {
 
 export function clearHistorySelection() {
     selectedHistoryIds.clear();
+    clearFieldFeedback(refs.historySelectionFolder);
     for (const checkbox of visibleHistoryCheckboxes()) {
         checkbox.checked = false;
     }
@@ -711,6 +713,7 @@ export function openFolderModal(folderId = null) {
 
     if (idInput) idInput.value = folder ? folder.id : "";
     if (nameInput) nameInput.value = folder ? folder.name : "";
+    clearFieldFeedback(nameInput);
 
     renderColorPicker("folderColorPicker", "folderColorInput", folder ? folder.color : "blue");
 
@@ -771,6 +774,7 @@ export function openCategoryModal(categoryId = null) {
 
     if (idInput) idInput.value = cat ? cat.id : "";
     if (nameInput) nameInput.value = cat ? cat.name : "";
+    clearFieldFeedback(nameInput);
 
     renderColorPicker("categoryColorPicker", "categoryColorInput", cat ? cat.color : "purple");
 
@@ -813,72 +817,38 @@ export function handleCategoryFormSubmit(event) {
 
 // ─── Modal de Confirmación para Eliminar Carpeta con Casos Límite ────────────
 
-let pendingDeleteFolderId = null;
+export async function promptDeleteFolder(folderId, trigger) {
+    const folder = getFolders().find((item) => item.id === folderId);
+    if (!folder) return;
 
-export function promptDeleteFolder(folderId) {
     const count = countTranscriptsInFolder(folderId);
-    const folders = getFolders();
-    const folder = folders.find((f) => f.id === folderId);
-    const folderName = folder ? folder.name : "esta carpeta";
+    const countLabel = count === 1 ? "1 transcripción" : `${count} transcripciones`;
+    const choice = await requestConfirmation({
+        title: "Eliminar carpeta",
+        message: count
+            ? `«${folder.name}» contiene ${countLabel}. Si eliminas solo la carpeta, su contenido quedará en «Sin carpeta».`
+            : `Se eliminará la carpeta vacía «${folder.name}» de la biblioteca.`,
+        confirmLabel: count ? "Eliminar carpeta y transcripciones" : "Eliminar carpeta",
+        alternateLabel: count ? "Eliminar solo la carpeta" : "",
+        trigger
+    });
+    if (choice !== "confirm" && choice !== "alternate") return;
 
-    if (count === 0) {
-        // Carpeta vacía: confirmación estándar directa
-        if (confirm(`¿Seguro que deseas eliminar la carpeta "${folderName}"?`)) {
-            deleteFolder(folderId, "keep-items");
-            if (activeFolderFilter === folderId) {
-                activeFolderFilter = "all";
-            }
-            renderHistoryList();
-            showToast("Carpeta eliminada.");
-        }
+    const purge = choice === "confirm" && count > 0;
+    if (purge && countTranscriptsInFolder(folderId) !== count) {
+        showToast("El contenido de la carpeta cambió. Vuelve a revisar antes de eliminarla.");
         return;
     }
 
-    // Carpeta con elementos: mostrar modal con opciones explícitas
-    pendingDeleteFolderId = folderId;
-    const modal = byId("deleteFolderConfirmModal");
-    const msg = byId("deleteFolderPromptMsg");
-    const targetInput = byId("deleteTargetFolderId");
-
-    if (msg) {
-        msg.textContent = `La carpeta "${folderName}" contiene ${count} transcripción(es). Elige qué deseas hacer con el contenido:`;
-    }
-    if (targetInput) {
-        targetInput.value = folderId;
-    }
-
-    if (modal) {
-        modal.classList.remove("hidden");
-        setTimeout(() => modal.classList.remove("opacity-0"), 10);
-        rerenderIcons();
-    }
-}
-
-export function closeDeleteFolderModal() {
-    pendingDeleteFolderId = null;
-    const modal = byId("deleteFolderConfirmModal");
-    if (!modal) return;
-    modal.classList.add("opacity-0");
-    setTimeout(() => modal.classList.add("hidden"), 200);
-}
-
-export function confirmDeleteFolder(mode) {
-    if (!pendingDeleteFolderId) return;
-
-    const folderId = pendingDeleteFolderId;
-    deleteFolder(folderId, mode);
-
-    if (activeFolderFilter === folderId) {
-        activeFolderFilter = "all";
-    }
-
-    closeDeleteFolderModal();
-    renderHistoryList();
-
-    if (mode === "delete-items") {
-        showToast("Carpeta y sus transcripciones eliminadas.");
-    } else {
-        showToast("Carpeta eliminada. Transcripciones conservadas en 'Sin carpeta'.");
+    try {
+        deleteFolder(folderId, purge ? "delete-items" : "keep-items");
+        if (activeFolderFilter === folderId) activeFolderFilter = "all";
+        renderHistoryList();
+        const message = purge ? "Carpeta y transcripciones eliminadas." :
+            count ? "Carpeta eliminada. El contenido se conserva en «Sin carpeta»." : "Carpeta eliminada.";
+        showToast(message);
+    } catch {
+        showToast("No se pudo eliminar la carpeta.");
     }
 }
 
@@ -1053,21 +1023,28 @@ export function loadFromHistory(id) {
     }, 100);
 }
 
-export function deleteFromHistory(id) {
-    const itemId = Number(id);
-    if (!Number.isFinite(itemId)) {
-        return;
-    }
+export async function deleteFromHistory(id, trigger) {
+    const item = getHistory().find((entry) => String(entry.id) === String(id));
+    if (!item) return;
 
-    if (!confirm("¿Seguro que deseas eliminar el registro de esta transcripción?")) {
-        return;
-    }
+    const choice = await requestConfirmation({
+        title: "Eliminar transcripción",
+        message: `Se eliminará «${item.title || "Sin título"}» de esta biblioteca.`,
+        confirmLabel: "Eliminar transcripción",
+        trigger
+    });
+    if (choice !== "confirm") return;
 
     const history = getHistory();
-    const newHistory = history.filter((entry) => entry.id !== itemId);
-    saveHistory(newHistory);
-    renderHistoryList();
-    showToast("Transcripción eliminada.");
+    const newHistory = history.filter((entry) => String(entry.id) !== String(item.id));
+    if (newHistory.length === history.length) return;
+    try {
+        saveHistory(newHistory);
+        renderHistoryList();
+        showToast("Transcripción eliminada.");
+    } catch {
+        showToast("No se pudo eliminar la transcripción.");
+    }
 }
 
 export function downloadFromHistory(id) {

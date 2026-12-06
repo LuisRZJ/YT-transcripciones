@@ -86,7 +86,7 @@ export const refs = {
     folderForm: getById("folderForm"),
     categoryModal: getById("categoryModal"),
     categoryForm: getById("categoryForm"),
-    deleteFolderConfirmModal: getById("deleteFolderConfirmModal"),
+    confirmationDialog: getById("confirmationDialog"),
     assignModal: getById("assignModal"),
     assignForm: getById("assignForm"),
 
